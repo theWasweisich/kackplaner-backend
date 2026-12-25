@@ -1,0 +1,74 @@
+{
+  "type": "diff",
+  "version": "10",
+  "dialect": "postgres",
+  "id": "8e0962e9-b37a-42f9-87a1-9a866a50235f",
+  "prevIds": [
+    "af96ab5c-1633-4086-9564-3f44509df064"
+  ],
+  "footprints": [
+    {
+      "statementType": "add_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "event",
+        "updatedAt"
+      ],
+      "writes": [
+        "s|col|public.event.updatedAt",
+        "n|col|public.event.updatedAt",
+        "e|col|public.event.updatedAt"
+      ],
+      "reads": [
+        "n|tbl|public.event",
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "alter_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "event",
+        "createdAt"
+      ],
+      "writes": [
+        "s|colprop|public.event.createdAt.notNull",
+        "s|colprop|public.event.createdAt.default"
+      ],
+      "reads": [
+        "n|tbl|public.event",
+        "n|sch|public",
+        "n|col|public.event.createdAt"
+      ],
+      "sqlHash": "ae1a08cd35618c1b"
+    }
+  ],
+  "deltas": [
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "event",
+        "name": "updatedAt",
+        "type": "timestamp with time zone",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": "now()",
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "alter",
+      "key": "columns\u0000[\"public\",\"event\",\"createdAt\"]",
+      "set": {
+        "notNull": true,
+        "default": "now()"
+      }
+    }
+  ]
+}

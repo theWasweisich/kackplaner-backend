@@ -1,0 +1,118 @@
+{
+  "type": "diff",
+  "version": "10",
+  "dialect": "postgres",
+  "id": "c334eb6c-5da6-432e-8a70-cf07157ff961",
+  "prevIds": [
+    "fba33966-4814-4e61-84d7-e3cdac9a50b8"
+  ],
+  "footprints": [
+    {
+      "statementType": "alter_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "event",
+        "microlax"
+      ],
+      "writes": [
+        "s|colprop|public.event.microlax.notNull"
+      ],
+      "reads": [
+        "n|tbl|public.event",
+        "n|sch|public",
+        "n|col|public.event.microlax"
+      ],
+      "sqlHash": "0638cc07abb552f6"
+    },
+    {
+      "statementType": "alter_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "event",
+        "allDay"
+      ],
+      "writes": [
+        "s|colprop|public.event.allDay.notNull"
+      ],
+      "reads": [
+        "n|tbl|public.event",
+        "n|sch|public",
+        "n|col|public.event.allDay"
+      ],
+      "sqlHash": "44e0e7046f66d826"
+    },
+    {
+      "statementType": "alter_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "event",
+        "end"
+      ],
+      "writes": [
+        "s|colprop|public.event.end.generated",
+        "s|colprop|public.event.end.default"
+      ],
+      "reads": [
+        "n|tbl|public.event",
+        "n|sch|public",
+        "n|col|public.event.end"
+      ]
+    },
+    {
+      "statementType": "add_check",
+      "statementTarget": [
+        "table",
+        "public",
+        "event"
+      ],
+      "writes": [
+        "s|ck|public.event.event_end_after_start",
+        "n|ck|public.event.event_end_after_start",
+        "e|ck|public.event.event_end_after_start",
+        "n|con|public.event.event_end_after_start"
+      ],
+      "reads": [
+        "n|tbl|public.event",
+        "n|sch|public",
+        "n|col|public.event.end",
+        "n|col|public.event.start"
+      ]
+    }
+  ],
+  "deltas": [
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "event",
+        "name": "event_end_after_start",
+        "value": "\"end\" IS NULL OR \"end\" >= \"start\"",
+        "entityType": "checks"
+      }
+    },
+    {
+      "op": "alter",
+      "key": "columns\u0000[\"public\",\"event\",\"microlax\"]",
+      "set": {
+        "notNull": true
+      }
+    },
+    {
+      "op": "alter",
+      "key": "columns\u0000[\"public\",\"event\",\"allDay\"]",
+      "set": {
+        "notNull": true
+      }
+    },
+    {
+      "op": "alter",
+      "key": "columns\u0000[\"public\",\"event\",\"end\"]",
+      "set": {
+        "generated": null
+      }
+    }
+  ]
+}

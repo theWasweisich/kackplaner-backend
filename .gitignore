@@ -1,0 +1,7 @@
+package-lock.json
+.env
+*.js
+/.env.local
+*.log
+.idea
+node_modules

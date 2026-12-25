@@ -1,0 +1,80 @@
+{
+  "type": "diff",
+  "version": "10",
+  "dialect": "postgres",
+  "id": "1cd34fa0-17e1-41d3-ac3e-5550144b3d2b",
+  "prevIds": [
+    "d3d6b4ab-17a7-45ac-a078-e765f67cdaef"
+  ],
+  "footprints": [
+    {
+      "statementType": "alter_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "user",
+        "displayName"
+      ],
+      "writes": [
+        "s|colprop|public.user.displayName.notNull"
+      ],
+      "reads": [
+        "n|tbl|public.user",
+        "n|sch|public",
+        "n|col|public.user.displayName"
+      ],
+      "sqlHash": "626c85f6e6963e21"
+    },
+    {
+      "statementType": "create_index",
+      "statementTarget": [
+        "index",
+        "public",
+        "user",
+        "users_username_lower_idx"
+      ],
+      "writes": [
+        "s|idx|public.users_username_lower_idx",
+        "n|idx|public.users_username_lower_idx",
+        "e|idx|public.users_username_lower_idx",
+        "n|rel|public.users_username_lower_idx"
+      ],
+      "reads": [
+        "n|tbl|public.user",
+        "n|sch|public"
+      ]
+    }
+  ],
+  "deltas": [
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "user",
+        "name": "users_username_lower_idx",
+        "nameExplicit": true,
+        "columns": [
+          {
+            "value": "lower(\"username\")",
+            "isExpression": true,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          }
+        ],
+        "isUnique": true,
+        "where": null,
+        "with": "",
+        "method": "btree",
+        "entityType": "indexes"
+      }
+    },
+    {
+      "op": "alter",
+      "key": "columns\u0000[\"public\",\"user\",\"displayName\"]",
+      "set": {
+        "notNull": true
+      }
+    }
+  ]
+}

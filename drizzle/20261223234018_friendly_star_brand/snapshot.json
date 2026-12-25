@@ -1,0 +1,41 @@
+{
+  "type": "diff",
+  "version": "10",
+  "dialect": "postgres",
+  "id": "af96ab5c-1633-4086-9564-3f44509df064",
+  "prevIds": [
+    "1cd34fa0-17e1-41d3-ac3e-5550144b3d2b"
+  ],
+  "footprints": [
+    {
+      "statementType": "rename_table",
+      "statementTarget": [
+        "table",
+        "public",
+        "events"
+      ],
+      "writes": [
+        "s|tbl|public.events",
+        "n|tbl|public.events",
+        "n|rel|public.events",
+        "n|type|public.events",
+        "s|tbl|public.event",
+        "n|tbl|public.event",
+        "n|rel|public.event",
+        "n|type|public.event"
+      ],
+      "reads": [
+        "n|sch|public"
+      ]
+    }
+  ],
+  "deltas": [
+    {
+      "op": "rename",
+      "key": "tables\u0000[\"public\",\"events\"]",
+      "set": {
+        "name": "event"
+      }
+    }
+  ]
+}

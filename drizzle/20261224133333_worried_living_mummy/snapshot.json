@@ -1,0 +1,75 @@
+{
+  "type": "diff",
+  "version": "10",
+  "dialect": "postgres",
+  "id": "fba33966-4814-4e61-84d7-e3cdac9a50b8",
+  "prevIds": [
+    "8e0962e9-b37a-42f9-87a1-9a866a50235f"
+  ],
+  "footprints": [
+    {
+      "statementType": "add_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "event",
+        "end"
+      ],
+      "writes": [
+        "s|col|public.event.end",
+        "n|col|public.event.end",
+        "e|col|public.event.end"
+      ],
+      "reads": [
+        "n|tbl|public.event",
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "alter_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "event",
+        "start"
+      ],
+      "writes": [
+        "s|colprop|public.event.start.notNull"
+      ],
+      "reads": [
+        "n|tbl|public.event",
+        "n|sch|public",
+        "n|col|public.event.start"
+      ],
+      "sqlHash": "b0e711f895fac5d6"
+    }
+  ],
+  "deltas": [
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "event",
+        "name": "end",
+        "type": "timestamp with time zone",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": {
+          "as": "((\"event\".\"start\" AT TIME ZONE 'UTC') + interval '1 hour') AT TIME ZONE 'UTC'",
+          "type": "stored"
+        },
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "alter",
+      "key": "columns\u0000[\"public\",\"event\",\"start\"]",
+      "set": {
+        "notNull": true
+      }
+    }
+  ]
+}

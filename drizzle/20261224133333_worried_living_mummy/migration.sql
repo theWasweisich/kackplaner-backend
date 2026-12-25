@@ -1,0 +1,2 @@
+ALTER TABLE "event" ADD COLUMN "end" timestamp with time zone GENERATED ALWAYS AS ((("event"."start" AT TIME ZONE 'UTC') + interval '1 hour') AT TIME ZONE 'UTC') STORED;--> statement-breakpoint
+ALTER TABLE "event" ALTER COLUMN "start" SET NOT NULL;
