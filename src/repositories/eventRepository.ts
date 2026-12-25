@@ -9,7 +9,7 @@ export const publicEventColumns = {
     id: eventTable.id,
     title: eventTable.title,
     start: eventTable.start,
-    end: eventTable.updatedAt,
+    end: eventTable.end,
     microlax: eventTable.microlax,
     allDay: eventTable.allDay,
     userId: eventTable.userId,
@@ -36,7 +36,7 @@ interface ListEventsInput {
 }
 
 export interface CreateEventInput {
-    title: string;
+    title?: string;
     start: Date;
     end?: Date | null;
     microlax: boolean;
@@ -57,7 +57,7 @@ export interface UpdateEventInput {
 export type CreateEventError = EventErrorUserNotFound | EventErrorInvalidTimeRange;
 export type CreateEventResult =
     | { success: true, event: PublicEvent }
-    | { success: false, error: CreateEventError | null };
+    | { success: false, error?: CreateEventError };
 
 export type UpdateEventError = EventErrorNotFound | EventErrorInvalidTimeRange;
 export type UpdateEventResult =
@@ -75,15 +75,13 @@ function resolveEnd(allDay: boolean, start: Date, end?: Date | null): Date | nul
     return new Date(start.getTime() + ONE_HOUR_IN_MS);
 }
 
-function eventByIdWhereClause(eventId: string, ownerUserId?: string) {
-    const eventIdEquals = eq(eventTable.id, eventId);
-    if (ownerUserId === undefined) return eventIdEquals;
-    return and(eventIdEquals, eq(eventTable.userId, ownerUserId));
+function eventByIdWhereClause(eventId: string) {
+    return eq(eventTable.id, eventId);
 }
 
 export async function listEvents(input: ListEventsInput) {
     const orderByClause: SQL[] = [
-        asc(eventTable.createdAt),
+        asc(eventTable.start),
         asc(eventTable.id),
     ];
 
@@ -144,7 +142,7 @@ export async function createEvent(input: CreateEventInput): Promise<CreateEventR
             .returning(publicEventColumns);
 
         if (!created)
-            return { success: false, error: null };
+            return { success: false, error: undefined };
 
         return { success: true, event: created }
     } catch (err) {
@@ -161,23 +159,20 @@ function addIfNotUndefined<T>(input: T, item: keyof T) {
     return { [item]: input[item] };
 }
 
-function buildUpdatedValues<T extends object>(input: T) {
-    const keys = Object.keys(input) as (keyof T)[];
-    let values = {};
-    for (const key of keys) {
-        values = { ...values, ...addIfNotUndefined(input, key) };
-    }
-    return values;
-}
-
-export async function updateEvent(eventId: string, input: UpdateEventInput, ownerUserId?: string): Promise<UpdateEventResult> {
+export async function updateEvent(eventId: string, input: UpdateEventInput): Promise<UpdateEventResult> {
     try {
-        const values: Partial<typeof eventTable.$inferInsert> = buildUpdatedValues(input);
+        const values: Partial<typeof eventTable.$inferInsert> = {
+            ...addIfNotUndefined(input, "title"),
+            ...addIfNotUndefined(input, "start"),
+            ...addIfNotUndefined(input, "end"),
+            ...addIfNotUndefined(input, "allDay"),
+            ...addIfNotUndefined(input, "microlax"),
+        };
 
         const [updated] = await db
             .update(eventTable)
             .set(values)
-            .where(eventByIdWhereClause(eventId, ownerUserId))
+            .where(eventByIdWhereClause(eventId))
             .returning(publicEventColumns);
 
         if (!updated) {
@@ -193,10 +188,10 @@ export async function updateEvent(eventId: string, input: UpdateEventInput, owne
     }
 }
 
-export async function deleteEvent(eventId: string, ownerUserId?: string): Promise<DeleteEventResult> {
+export async function deleteEvent(eventId: string): Promise<DeleteEventResult> {
     const [deleted] = await db
         .delete(eventTable)
-        .where(eventByIdWhereClause(eventId, ownerUserId))
+        .where(eventByIdWhereClause(eventId))
         .returning({ id: eventTable.id });
 
     if (!deleted) {

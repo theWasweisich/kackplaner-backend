@@ -1,6 +1,6 @@
 import {boolean, check, integer, interval, pgTable, text, timestamp, uniqueIndex, uuid} from "drizzle-orm/pg-core";
 import {defineRelations, type SQL, sql} from "drizzle-orm";
-import type {ApiScope} from "../../lib/scopes.ts";
+import type {Scope} from "../../lib/scopes.ts";
 
 export const user = pgTable(
     "user",
@@ -23,7 +23,7 @@ export const group = pgTable("group", {
     id: uuid().defaultRandom().primaryKey(),
     name: text().notNull().unique(),
     displayName: text(),
-    scopes: text().$type<ApiScope>().array().notNull().default([]),
+    scopes: text().$type<Scope>().array().notNull().default([]),
     createdAt: timestamp({ withTimezone: true }).defaultNow().notNull(),
     updatedAt: timestamp({ withTimezone: true }).defaultNow().notNull(),
 });
@@ -54,7 +54,7 @@ export const event = pgTable(
     (table) => [
         check(
             "event_end_after_start",
-            sql`${table.end} IS NULL OR ${table.end} >= ${table.start}`,
+            sql`${table.end} IS NULL OR ${table.end} > ${table.start}`,
         ),
     ]
     );

@@ -1,0 +1,40 @@
+{
+  "type": "diff",
+  "version": "10",
+  "dialect": "postgres",
+  "id": "c31320db-dbe2-47b5-a9c1-4dab60c14145",
+  "prevIds": [
+    "a855b107-96de-494c-a8e0-288c7f6b6f5c"
+  ],
+  "footprints": [
+    {
+      "statementType": "alter_check",
+      "statementTarget": [
+        "table",
+        "public",
+        "event"
+      ],
+      "writes": [
+        "s|ck|public.event.event_end_after_start"
+      ],
+      "reads": [
+        "n|tbl|public.event",
+        "n|sch|public",
+        "n|col|public.event.end",
+        "n|col|public.event.start",
+        "e|col|public.event.end",
+        "e|col|public.event.start"
+      ],
+      "sqlHash": "111cd3b82ac3a5b9"
+    }
+  ],
+  "deltas": [
+    {
+      "op": "alter",
+      "key": "checks\u0000[\"public\",\"event\",\"event_end_after_start\"]",
+      "set": {
+        "value": "\"end\" IS NULL OR \"end\" > \"start\""
+      }
+    }
+  ]
+}

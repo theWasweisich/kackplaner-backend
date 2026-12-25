@@ -1,0 +1,1 @@
+ALTER TABLE "event" DROP CONSTRAINT "event_end_after_start", ADD CONSTRAINT "event_end_after_start" CHECK ("end" IS NULL OR "end" > "start");

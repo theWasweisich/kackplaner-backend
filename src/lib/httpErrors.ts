@@ -13,10 +13,16 @@ export interface ErrorSpec {
 export function sendMappedError<E extends string>(
     res: Response,
     logger: Logger,
-    error: E,
+    error: E | undefined,
     map: Record<E, ErrorSpec>,
     meta?: Record<string, unknown>
 ) {
+
+    if (error === undefined) {
+        logger.error("Unmapped internal error", meta);
+        return res.status(500).json({ error: "Internal Server Error" });
+    }
+
     const spec = map[error];
 
     if (spec.log) {
