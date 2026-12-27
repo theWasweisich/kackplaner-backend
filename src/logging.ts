@@ -14,6 +14,7 @@ const logger = winston.createLogger({
         new winston.transports.File({ filename: 'error.log', level: 'error' }),
         new winston.transports.File({ filename: 'combined.log' }),
     ],
+    silent: process.env.NODE_ENV === "test",
 });
 
 if (process.env.NODE_ENV !== "production") {

@@ -10,7 +10,7 @@ import apiRouter from "./routers/apiRouter.ts";
 const PORT = env.PORT;
 const frontendOrigin = env.FRONTEND_URL;
 
-const app = express();
+export const app = express();
 app.use(loggingMiddleware);
 app.disable("x-powered-by");
 
@@ -21,19 +21,3 @@ app.get("/health", (req: Request, res: Response) => {
 app.use("/api", apiRouter);
 
 app.use(errorHandlerMiddleware);
-
-const server = app.listen(PORT, (err) => {
-    if (err !== undefined) {
-        logger.error(err);
-    }
-    logger.info("Server running", {
-        port: PORT
-    });
-})
-
-process.on("SIGTERM", () => {
-    logger.debug("Sigterm received: closing server");
-    server.close(() => {
-        logger.debug("Server closed");
-    });
-})

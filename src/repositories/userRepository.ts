@@ -1,18 +1,8 @@
-import {
-    and,
-    asc,
-    count,
-    eq,
-    ilike,
-    isNull,
-    or,
-    sql,
-    type SQL,
-} from "drizzle-orm";
-import { db } from "../db/database.ts";
-import { user as userTable } from "../db/schema/index.ts";
-import { hashPassword } from "../lib/passwords.ts";
-import { PG_ERROR, getPgErrorCode } from "../lib/pgErrors.ts";
+import {and, asc, count, eq, ilike, isNull, or, sql, type SQL,} from "drizzle-orm";
+import {db} from "../db/database.ts";
+import {user as userTable} from "../db/schema/index.ts";
+import {hashPassword} from "../lib/passwords.ts";
+import {getPgErrorCode, PG_ERROR} from "../lib/pgErrors.ts";
 
 export const publicUserColumns = {
     id: userTable.id,
@@ -51,7 +41,7 @@ export interface ListUsersResult {
 
 export interface CreateUserInput {
     username: string;
-    displayName: string;
+    displayName?: string;
     password: string;
 }
 
@@ -64,7 +54,7 @@ export interface UpdateUserInput {
 export type CreateUserError = UserErrorUsernameTaken;
 export type CreateUserResult =
     | { success: true, user: PublicUser }
-    | { success: false, error: CreateUserError };
+    | { success: false, error?: CreateUserError };
 
 export type UpdateUserError = UserErrorNotFound | UserErrorUsernameTaken;
 export type UpdateUserResult =
@@ -130,25 +120,50 @@ export async function getUserById(userId: string): Promise<PublicUser | null> {
     return user ?? null;
 }
 
+interface UserCreateValues {
+    username: string;
+    displayName: string;
+    passwordHash: string;
+}
+
+async function createUsersBulk(creationValues: UserCreateValues[]) {
+    const insertedUsers: PublicUser[] = await db.transaction(async tx => {
+        return await tx.insert(userTable).values(creationValues).returning();
+    });
+
+    return insertedUsers;
+}
+
+export async function createUsers(inputs: CreateUserInput[]): Promise<PublicUser[]> {
+    const creationValues: UserCreateValues[] = [];
+
+    for (const input of inputs) {
+        creationValues.push(await inputToCreation(input));
+    }
+
+    return await createUsersBulk(creationValues);
+}
+
+async function inputToCreation(input: CreateUserInput): Promise<UserCreateValues> {
+    const normalizedUsername = input.username.trim();
+    return {
+        username: normalizedUsername,
+        displayName: input.displayName ?? normalizedUsername,
+        passwordHash: await hashPassword(input.password),
+    }
+}
+
 export async function createUser(
     input: CreateUserInput
 ): Promise<CreateUserResult> {
-    const normalizedUsername = input.username.trim();
-    const passwordHash = await hashPassword(input.password);
-
     try {
         const [created] = await db
             .insert(userTable)
-            .values({
-                username: normalizedUsername,
-                displayName: input.displayName,
-                passwordHash: passwordHash,
-            })
+            .values(await inputToCreation(input))
             .returning(publicUserColumns);
 
-        if (!created) {
-            throw new Error( "Inserting into users returned no row");
-        }
+        if (!created)
+            return { success: false }
 
         return { success: true, user: created };
     } catch (err) {

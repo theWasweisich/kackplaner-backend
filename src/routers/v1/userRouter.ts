@@ -9,7 +9,7 @@ import {
 import { parseInput } from "../../lib/validation.ts";
 import { requireApiKey } from "../../middlewares/requireApiKey.ts";
 import {
-    createUser,
+    createUser, createUsers,
     deleteUser,
     getUserById,
     listUsers,
@@ -17,6 +17,7 @@ import {
     updateUser,
     type UserError
 } from "../../repositories/userRepository.ts";
+import {SCOPE} from "../../lib/scopes.ts";
 
 const jsonBody = express.json({ limit: "100kb" });
 
@@ -33,7 +34,8 @@ const displayNameSchema = z
     .string()
     .trim()
     .min(1, "Display name is required")
-    .max(100, "Display name is too long");
+    .max(100, "Display name is too long")
+    .optional();
 
 const listUsersQuerySchema = z.object({
     limit: z.coerce.number().int().min(1).max(100).default(20),
@@ -103,6 +105,16 @@ userRouter.post(
         return res.status(201).json({ user: result.user });
     }
 )
+
+userRouter.post("/bulk", requireApiKey(SCOPE.users.create), jsonBody, async (req: Request, res: Response) => {
+    const body = parseInput(createUserSchema.array(), req.body, res);
+    if (!body.success) return;
+
+    const result = await createUsers(body.data);
+    return res.json({
+        users: result,
+    });
+})
 
 userRouter.patch(
     "/:id",
