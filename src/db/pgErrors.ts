@@ -1,4 +1,4 @@
-import { Result } from "./results.ts";
+import { Result } from "../lib/results.ts";
 
 const SQLSTATE_PATTERN = /^[0-9A-Z]{5}$/;
 

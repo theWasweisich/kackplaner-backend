@@ -1,12 +1,12 @@
 import type {NextFunction, Request, Response} from "express";
-import {type Scope} from "../lib/scopes.ts";
+import {type Scope} from "../lib/security/scopes.ts";
 import {Err} from "../lib/results.ts";
 import {
     type ApiKeyParseError,
     getAllowedScopes,
     validateRawKey
 } from "../repositories/apiKeyRepository.ts";
-import {type ErrorSpec, sendMappedError} from "../lib/httpErrors.ts";
+import {type ErrorSpec, sendMappedError} from "../lib/http/httpErrors.ts";
 
 
 const INVALID_API_KEY_SPEC: ErrorSpec = {

@@ -1,13 +1,13 @@
 import express from "express";
 import type {Request, Response} from "express";
 import {requireApiKey} from "../../middlewares/requireApiKey.ts";
-import {isScope, SCOPE} from "../../lib/scopes.ts";
+import {isScope, SCOPE} from "../../lib/security/scopes.ts";
 import {getRoleById, listRoles, modifyScopes, type ModifyRoleErrors} from "../../repositories/apiRoleRepository.ts";
 import {z} from "zod";
-import {idParamSchema} from "../../lib/schemas.ts";
-import {parseInput} from "../../lib/validation.ts";
+import {idParamSchema} from "../../lib/http/schemas.ts";
+import {parseInput} from "../../lib/http/validation.ts";
 import {Err} from "../../lib/results.ts";
-import {type ErrorSpec, sendMappedError} from "../../lib/httpErrors.ts";
+import {type ErrorSpec, sendMappedError} from "../../lib/http/httpErrors.ts";
 import {BODY_SIZE, jsonBody} from "../../middlewares/jsonBody.ts";
 
 const apiScopeSchema = z.string().refine((value) => isScope(value), "Invalid Scope");

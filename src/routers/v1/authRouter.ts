@@ -1,9 +1,9 @@
 import express, { type Request, type Response } from "express";
 import {requireApiKey} from "../../middlewares/requireApiKey.ts";
-import {SCOPE} from "../../lib/scopes.ts";
-import {existingUsernameSchema, passwordSchema, uuidSchema} from "../../lib/schemas.ts";
+import {SCOPE} from "../../lib/security/scopes.ts";
+import {existingUsernameSchema, passwordSchema, uuidSchema} from "../../lib/http/schemas.ts";
 import {z} from "zod";
-import {parseInput} from "../../lib/validation.ts";
+import {parseInput} from "../../lib/http/validation.ts";
 import {
     type ChangePasswordError,
     changeUserPassword,
@@ -11,7 +11,7 @@ import {
     type VerifyCredentialsError,
     verifyUserCredentials
 } from "../../repositories/authRepository.ts";
-import { sendMappedError, type ErrorSpec } from "../../lib/httpErrors.ts";
+import { sendMappedError, type ErrorSpec } from "../../lib/http/httpErrors.ts";
 import {Err} from "../../lib/results.ts";
 import {BODY_SIZE, jsonBody} from "../../middlewares/jsonBody.ts";
 
@@ -81,7 +81,7 @@ authRouter.post("/verify", requireApiKey(SCOPE.auth.verify), jsonBody(BODY_SIZE.
 
     return res.json({
         user: result.value.user,
-        scopes: result.value.scopes,
+        scopes: result.value.permissions,
     });
 });
 

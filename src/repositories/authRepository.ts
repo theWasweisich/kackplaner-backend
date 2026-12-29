@@ -5,10 +5,12 @@ import {
     userGroup as userGroupTable,
     user as userTable,
 } from "../db/schema/index.ts";
-import { getDummyPasswordHash, hashPassword, verifyPassword } from "../lib/passwords.ts";
-import {type Scope} from "../lib/scopes.ts";
+import { getDummyPasswordHash, hashPassword, verifyPassword } from "../lib/security/passwords.ts";
+import {type Scope} from "../lib/security/scopes.ts";
 import {type PublicUser, publicUserColumns, toPublicUser} from "./userRepository.ts";
 import {Result} from "../lib/results.ts";
+import {resolveUserPermissions} from "./groupRepository.ts";
+import type {UserPermission} from "../lib/security/userPermissions.ts";
 
 export type VerifyCredentialsError = "invalid-credentials" | "account-disabled";
 export type ChangePasswordError = "not-found" | "conflict" | VerifyCredentialsError;
@@ -20,20 +22,10 @@ function usernamesEqualWhereClause(username: string): SQL {
     );
 }
 
-export async function resolveUserScopes(userId: string): Promise<Scope[]> {
-    const rows = await db
-        .select({ scopes: groupTable.scopes })
-        .from(userGroupTable)
-        .innerJoin(groupTable, eq(userGroupTable.groupId, groupTable.id))
-        .where(eq(userGroupTable.userId, userId));
-
-    return Array.from(new Set(rows.flatMap(row => row.scopes)));
-}
-
 export async function verifyUserCredentials(
     username: string,
     password: string,
-): Promise<Result<{ user: PublicUser, scopes: Scope[] }, VerifyCredentialsError>> {
+): Promise<Result<{ user: PublicUser, permissions: UserPermission[] }, VerifyCredentialsError>> {
     const [user] = await db
         .select()
         .from(userTable)
@@ -52,10 +44,10 @@ export async function verifyUserCredentials(
 
     if (user.disabledAt) return Result.err("account-disabled");
 
-    const scopes = await resolveUserScopes(user.id);
+    const permissions = await resolveUserPermissions(user.id);
     return Result.ok({
         user: toPublicUser(user),
-        scopes: scopes,
+        permissions: permissions,
     });
 }
 

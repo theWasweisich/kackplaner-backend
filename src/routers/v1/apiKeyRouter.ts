@@ -1,12 +1,12 @@
 import express from "express";
 import type { Request, Response } from "express";
 import {requireApiKey} from "../../middlewares/requireApiKey.ts";
-import {SCOPE} from "../../lib/scopes.ts";
+import {SCOPE} from "../../lib/security/scopes.ts";
 import {type ApiKeyParseError, getAuthenticatedKeyFromKeyId, listAllKeys} from "../../repositories/apiKeyRepository.ts"
-import {parseInput} from "../../lib/validation.ts";
-import {idParamSchema} from "../../lib/schemas.ts";
+import {parseInput} from "../../lib/http/validation.ts";
+import {idParamSchema} from "../../lib/http/schemas.ts";
 import {Err} from "../../lib/results.ts";
-import {type ErrorSpec, sendMappedError} from "../../lib/httpErrors.ts";
+import {type ErrorSpec, sendMappedError} from "../../lib/http/httpErrors.ts";
 
 const GENERIC_ERROR_SPEC: ErrorSpec = {
     status: 401,

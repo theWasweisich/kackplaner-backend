@@ -1,4 +1,4 @@
-import type {Scope} from "../lib/scopes.ts";
+import type {Scope} from "../lib/security/scopes.ts";
 import {Result} from "../lib/results.ts";
 import {db} from "../db/database.ts";
 import {apiRole} from "../db/schema/index.ts";

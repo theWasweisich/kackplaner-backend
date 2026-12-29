@@ -1,0 +1,39 @@
+{
+  "type": "diff",
+  "version": "10",
+  "dialect": "postgres",
+  "id": "b015ed37-a4a7-4f40-8dec-62a0470d98d3",
+  "prevIds": [
+    "482d18f3-4634-4e75-ba3b-c93e9c21649f"
+  ],
+  "footprints": [
+    {
+      "statementType": "rename_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "api_role",
+        "permissions"
+      ],
+      "writes": [
+        "s|col|public.api_role.permissions",
+        "n|col|public.api_role.permissions",
+        "s|col|public.api_role.scopes",
+        "n|col|public.api_role.scopes"
+      ],
+      "reads": [
+        "n|tbl|public.api_role",
+        "n|sch|public"
+      ]
+    }
+  ],
+  "deltas": [
+    {
+      "op": "rename",
+      "key": "columns\u0000[\"public\",\"api_role\",\"permissions\"]",
+      "set": {
+        "name": "scopes"
+      }
+    }
+  ]
+}

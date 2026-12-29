@@ -1,6 +1,6 @@
 import { db } from "../db/database.ts";
 import { event as eventTable } from "../db/schema/index.ts";
-import {PG_ERROR, withPgErrorMap, type PgErrorCode} from "../lib/pgErrors.ts";
+import {PG_ERROR, withPgErrorMap, type PgErrorCode} from "../db/pgErrors.ts";
 import {and, asc, count, eq, gte, lte, type SQL} from "drizzle-orm";
 import * as timeLib from "../lib/time.ts";
 import {Result} from "../lib/results.ts";

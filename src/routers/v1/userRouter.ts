@@ -1,12 +1,12 @@
 import express, { type Request, type Response } from "express";
 import { z } from "zod";
-import { sendMappedError, type ErrorSpec } from "../../lib/httpErrors.ts";
+import { sendMappedError, type ErrorSpec } from "../../lib/http/httpErrors.ts";
 import {
     idParamSchema,
     passwordSchema,
     usernameSchema
-} from "../../lib/schemas.ts";
-import { parseInput } from "../../lib/validation.ts";
+} from "../../lib/http/schemas.ts";
+import { parseInput } from "../../lib/http/validation.ts";
 import { requireApiKey } from "../../middlewares/requireApiKey.ts";
 import {
     createUser, createUsers,
@@ -17,9 +17,11 @@ import {
     updateUser,
     type UserError
 } from "../../repositories/userRepository.ts";
-import {SCOPE} from "../../lib/scopes.ts";
+import {SCOPE} from "../../lib/security/scopes.ts";
 import { Err } from "../../lib/results.ts";
 import {BODY_SIZE, jsonBody} from "../../middlewares/jsonBody.ts";
+import {getUserPermissionsSummary} from "../../repositories/groupRepository.ts";
+import {requireAuditContext, getAuditContext} from "../../middlewares/requireAuditContext.ts";
 
 const USER_ERRORS = {
     "not-found": { status: 404, message: "User not found" },
@@ -98,11 +100,30 @@ userRouter.get("/:id", requireApiKey(SCOPE.users.read), async (req: Request, res
     return res.json({ user });
 });
 
-userRouter.post("/", requireApiKey(SCOPE.users.create), jsonBody(BODY_SIZE.medium), async (req: Request, res: Response) => {
+userRouter.get("/:id/permissions", requireApiKey(SCOPE.users.read), async (req: Request, res: Response) => {
+    const params = parseInput(idParamSchema, req.params, res);
+    if (params instanceof Err) return;
+
+    const result = await getUserPermissionsSummary(params.value.id);
+    if (result instanceof Err) {
+        return sendMappedError(res, req.logger, result.error, USER_ERRORS, {
+            userId: params.value.id,
+        });
+    }
+
+    return res.json(result.value);
+})
+
+userRouter.post(
+    "/",
+    requireApiKey(SCOPE.users.create),
+    requireAuditContext,
+    jsonBody(BODY_SIZE.medium),
+    async (req: Request, res: Response) => {
         const body = parseInput(createUserSchema, req.body, res);
         if (body instanceof Err) return;
 
-        const result = await createUser(body.value);
+        const result = await createUser(body.value, getAuditContext(req));
         if (result instanceof Err) {
             return sendMappedError(res, req.logger, result.error, USER_ERRORS);
         }
@@ -111,11 +132,16 @@ userRouter.post("/", requireApiKey(SCOPE.users.create), jsonBody(BODY_SIZE.mediu
     }
 )
 
-userRouter.post("/bulk", requireApiKey(SCOPE.users.create), jsonBody(BODY_SIZE.medium), async (req: Request, res: Response) => {
+userRouter.post(
+    "/bulk",
+    requireApiKey(SCOPE.users.create),
+    requireAuditContext,
+    jsonBody(BODY_SIZE.medium),
+    async (req: Request, res: Response) => {
     const body = parseInput(createUserBulkSchema, req.body, res);
     if (body instanceof Err) return;
 
-    const result = await createUsers(body.value);
+    const result = await createUsers(body.value, getAuditContext(req));
     if (result instanceof Err) {
         return sendMappedError(res, req.logger, result.error, USER_ERRORS);
     }
@@ -126,14 +152,19 @@ userRouter.post("/bulk", requireApiKey(SCOPE.users.create), jsonBody(BODY_SIZE.m
     });
 })
 
-userRouter.patch("/:id", requireApiKey(SCOPE.users.update), jsonBody(BODY_SIZE.medium), async (req: Request, res: Response) => {
+userRouter.patch(
+    "/:id",
+    requireApiKey(SCOPE.users.update),
+    requireAuditContext,
+    jsonBody(BODY_SIZE.medium),
+    async (req: Request, res: Response) => {
         const params = parseInput(idParamSchema, req.params, res);
         if (params instanceof Err) return;
 
         const body = parseInput(updateUserSchema, req.body, res);
         if (body instanceof Err) return;
 
-        const result = await updateUser(params.value.id, body.value);
+        const result = await updateUser(params.value.id, body.value, getAuditContext(req));
         if (result instanceof Err) {
             return sendMappedError(res, req.logger, result.error, USER_ERRORS, {
                 userId: params.value.id,
@@ -152,14 +183,19 @@ userRouter.patch("/:id", requireApiKey(SCOPE.users.update), jsonBody(BODY_SIZE.m
     },
 );
 
-userRouter.post("/:id/password/reset", requireApiKey(SCOPE.users.password.reset), jsonBody(BODY_SIZE.medium), async (req: Request, res: Response) => {
+userRouter.post(
+    "/:id/password/reset",
+    requireApiKey(SCOPE.users.password.reset),
+    requireAuditContext,
+    jsonBody(BODY_SIZE.medium),
+    async (req: Request, res: Response) => {
         const params = parseInput(idParamSchema, req.params, res);
         if (params instanceof Err) return;
 
         const body = parseInput(resetPasswordSchema, req.body, res);
         if (body instanceof Err) return;
 
-        const result = await resetUserPassword(params.value.id, body.value.password);
+        const result = await resetUserPassword(params.value.id, body.value.password, getAuditContext(req));
         if (result instanceof Err) {
             return sendMappedError(res, req.logger, result.error, USER_ERRORS, {
                 userId: params.value.id,
@@ -171,11 +207,15 @@ userRouter.post("/:id/password/reset", requireApiKey(SCOPE.users.password.reset)
     },
 );
 
-userRouter.delete("/:id", requireApiKey(SCOPE.users.delete), async (req: Request, res: Response) => {
+userRouter.delete(
+    "/:id",
+    requireApiKey(SCOPE.users.delete),
+    requireAuditContext,
+    async (req: Request, res: Response) => {
     const params = parseInput(idParamSchema, req.params, res);
     if (params instanceof Err) return;
 
-    const result = await deleteUser(params.value.id);
+    const result = await deleteUser(params.value.id, getAuditContext(req));
     if (result instanceof Err) {
         return sendMappedError(res, req.logger, result.error, USER_ERRORS, {
             userId: params.value.id,
@@ -185,7 +225,3 @@ userRouter.delete("/:id", requireApiKey(SCOPE.users.delete), async (req: Request
     req.logger.info("User deleted", { userId: params.value.id });
     return res.status(204).send();
 });
-
-export {
-    userRouter
-};

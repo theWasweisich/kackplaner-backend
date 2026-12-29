@@ -1,10 +1,17 @@
 import {and, asc, count, eq, ilike, isNull, or, sql, type SQL,} from "drizzle-orm";
 import {db} from "../db/database.ts";
 import {user as userTable} from "../db/schema/index.ts";
-import {hashPassword} from "../lib/passwords.ts";
-import {PG_ERROR, type PgErrorCode, withPgErrorMap} from "../lib/pgErrors.ts";
-import {Result} from "../lib/results.ts";
+import {hashPassword} from "../lib/security/passwords.ts";
+import {PG_ERROR, type PgErrorCode, withPgErrorMap} from "../db/pgErrors.ts";
+import {Err, Result} from "../lib/results.ts";
 import {compactDefined} from "../lib/objects.ts";
+import {
+    type AuditAction,
+    type AuditContext,
+    type AuditEntryInput,
+    recordAuditLog,
+    recordAuditLogs
+} from "./auditLogRepository.ts";
 
 export const publicUserColumns = {
     id: userTable.id,
@@ -130,23 +137,45 @@ interface UserCreateValues {
     passwordHash: string;
 }
 
-async function createUsersBulk(creationValues: UserCreateValues[]) {
-    return await withPgErrorMap(
-        () => db.insert(userTable).values(creationValues).returning(publicUserColumns),
+async function createUsersFromValues(
+    values: UserCreateValues[],
+    audit: AuditContext
+): Promise<Result<PublicUser[], CreateUserError>> {
+    if (values.length === 0) {
+        return Result.ok([]);
+    }
+
+    return withPgErrorMap(
+        () =>
+            db.transaction(async (tx) => {
+                const created = await tx
+                    .insert(userTable)
+                    .values(values)
+                    .returning(publicUserColumns);
+
+                await recordAuditLogs(
+                    tx,
+                    audit,
+                    created.map((u: PublicUser): AuditEntryInput => (
+                        {
+                            action: "user.created",
+                            targetType: "user",
+                            targetId: u.id,
+                            metadata: { username: u.username },
+                        })
+                    ),
+                );
+
+                return created;
+            }),
         USERNAME_UNIQUE_ERROR_MAP
     );
 }
 
-export async function createUsers(inputs: CreateUserInput[]): Promise<Result<PublicUser[], CreateUserError>> {
+export async function createUsers(inputs: CreateUserInput[], audit: AuditContext): Promise<Result<PublicUser[], CreateUserError>> {
     const creationValues: UserCreateValues[] = await Promise.all(inputs.map(inputToCreation));
-
-    const res = await createUsersBulk(creationValues);
-    if (!res.ok) {
-        return Result.err(res.error);
-    }
-    const created = res.value;
-    if (!created) throw new Error("Inserting into user returned no row");
-    return Result.ok(created);
+    const result = await createUsersFromValues(creationValues, audit);
+    return await createUsersFromValues(creationValues, audit);
 }
 
 async function inputToCreation(input: CreateUserInput): Promise<UserCreateValues> {
@@ -159,81 +188,125 @@ async function inputToCreation(input: CreateUserInput): Promise<UserCreateValues
 }
 
 export async function createUser(
-    input: CreateUserInput
+    input: CreateUserInput,
+    audit: AuditContext
 ): Promise<Result<PublicUser, CreateUserError>> {
     const values = await inputToCreation(input);
+    const result = await createUsersFromValues([values], audit);
+    if (result instanceof Err) return result;
 
-    const result = await withPgErrorMap(
-        () => db.insert(userTable).values(values).returning(publicUserColumns),
-        USERNAME_UNIQUE_ERROR_MAP
-    );
-    if (!result.ok) return result;
     const [created] = result.value;
-    return Result.ok(created);
+    if (!created || result.value.length !== 1) {
+        throw new Error(`Intended to create 1 user, created ${result.value.length} users instead`);
+    }
+    return Result.ok(result.value[0]);
 }
 
 export async function updateUser(
     userId: string,
     input: UpdateUserInput,
+    audit: AuditContext
 ): Promise<Result<PublicUser, UpdateUserError>> {
-    const updateOperation = db
-        .update(userTable)
-        .set({
-            ...compactDefined({
-                username: input.username?.trim().toLowerCase(),
-                displayName: input.displayName,
-            }),
-            ...(input.disabled === true
-                ? {
-                    disabledAt: sql`coalesce(${userTable.disabledAt}, now())`,
-                    tokenVersion: sql`${userTable.tokenVersion} + 1`,
-                }
-                : input.disabled === false
-                    ? { disabledAt: null }
-                    : {}),
-        })
-        .where(eq(userTable.id, userId))
-        .returning(publicUserColumns);
+    const changedFields = Object.entries(input)
+        .filter(([, value]) => value !== undefined)
+        .map(([key]) => key);
 
-    const result = await withPgErrorMap(() => updateOperation, USERNAME_UNIQUE_ERROR_MAP);
+    const auditAction: AuditAction =
+        input.disabled === true
+            ? "user.disabled"
+            : input.disabled === false
+                ? "user.enabled"
+                : "user.updated";
 
-    if (!result.ok) return result;
-    const [updated] = result.value;
-    if (!updated) return Result.err("not-found");
+    const result = await withPgErrorMap(() =>
+        db.transaction(async (tx) => {
+            const [updated] = await tx
+                .update(userTable)
+                .set({
+                    ...compactDefined({
+                        username: input.username?.trim().toLowerCase(),
+                        displayName: input.displayName,
+                    }),
+                    ...(input.disabled === true
+                        ? {
+                            disabledAt: sql`coalesce(${userTable.disabledAt}, now())`,
+                            tokenVersion: sql`${userTable.tokenVersion} + 1`,
+                        }
+                        : input.disabled === false
+                            ? { disabledAt: null }
+                            : {}),
+                })
+                .where(eq(userTable.id, userId))
+                .returning(publicUserColumns);
 
-    return Result.ok(updated);
+            if (!updated) return null;
+
+            await recordAuditLog(tx, audit, {
+                action: auditAction,
+                targetType: "user",
+                targetId: updated.id,
+                metadata: { username: updated.username, fields: changedFields },
+            });
+            return updated;
+        }), USERNAME_UNIQUE_ERROR_MAP);
+
+    if (result instanceof Err) return Result.err(result.error);
+    if (!result.value) return Result.err("not-found");
+    return Result.ok(result.value);
 }
 
 export async function resetUserPassword(
     userId: string,
     newPassword: string,
+    audit: AuditContext
 ): Promise<Result<PublicUser, ResetPasswordError>> {
     const passwordHash = await hashPassword(newPassword);
-    const updateValues = {
-        passwordHash: passwordHash,
-        tokenVersion: sql`${userTable.tokenVersion} + 1`,
-    }
 
-    const operation = db
-        .update(userTable)
-        .set(updateValues)
-        .where(eq(userTable.id, userId))
-        .returning(publicUserColumns);
+    const updated = await db.transaction(async (tx) => {
+        const [row] = await tx
+            .update(userTable)
+            .set({
+                passwordHash,
+                tokenVersion: sql`${userTable.tokenVersion} + 1`,
+            })
+            .where(eq(userTable.id, userId))
+            .returning(publicUserColumns);
 
-    const [updated] = await operation;
+        if (!row) return null;
+
+        await recordAuditLog(tx, audit, {
+            action: "user.password.reset",
+            targetType: "user",
+            targetId: row.id,
+            metadata: { username: row.username },
+        });
+        return row;
+    });
     if (!updated) return Result.err("not-found");
     return Result.ok(updated);
 }
 
-export async function deleteUser(userId: string): Promise<Result<void, DeleteUserError>> {
-    const operation = db.delete(userTable).where(eq(userTable.id, userId)).returning({ id: userTable.id });
+export async function deleteUser(userId: string, audit: AuditContext): Promise<Result<void, DeleteUserError>> {
     const pgErrorMap = {
         [PG_ERROR.FOREIGN_KEY_VIOLATION]: "has-references"
     } satisfies Partial<Record<PgErrorCode, DeleteUserError>>;
 
-    const result = await withPgErrorMap(() => operation, pgErrorMap);
+    const result = await withPgErrorMap(async () =>
+        db.transaction(async (tx) => {
+            const [deleted] = await tx.delete(userTable).where(eq(userTable.id, userId)).returning({ id: userTable.id, username: userTable.username });
+            if (!deleted) return null;
 
-    if (!result.ok) return result;
-    if (result.value.length === 0) return Result.err("not-found");
+            await recordAuditLog(tx, audit, {
+                action: "user.deleted",
+                targetType: "user",
+                targetId: deleted.id,
+                metadata: { username: deleted.username }
+            });
+            return deleted;
+        })
+    , pgErrorMap);
+
+    if (result instanceof Err) return Result.err(result.error);
+    if (!result.value) return Result.err("not-found");
     return Result.empty();
 }

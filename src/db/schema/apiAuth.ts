@@ -1,5 +1,5 @@
 import {pgTable, primaryKey, text, timestamp, uuid} from "drizzle-orm/pg-core";
-import type {Scope} from "../../lib/scopes.ts";
+import type {Scope} from "../../lib/security/scopes.ts";
 
 export const apiKey = pgTable("api_key", {
     id: uuid().defaultRandom().primaryKey(),

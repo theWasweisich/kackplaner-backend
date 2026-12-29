@@ -1,5 +1,5 @@
 import * as winston from "winston";
-import { redactSensitive } from "./lib/logRedact.ts";
+import { redactSensitive } from "./logRedact.ts";
 
 const logger = winston.createLogger({
     level: 'info',

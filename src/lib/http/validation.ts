@@ -1,6 +1,6 @@
 import type { Request, Response, NextFunction } from "express";
 import type { z } from "zod";
-import {Result} from "./results.ts";
+import {Result} from "../results.ts";
 
 export interface ValidationIssue {
     path: string;

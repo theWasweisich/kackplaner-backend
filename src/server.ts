@@ -1,7 +1,7 @@
 import "./env.ts"
 import { app } from "./app.ts";
 import { env } from "./env.ts";
-import { logger } from "./logging.ts";
+import { logger } from "./lib/logging/logging.ts";
 
 const server = app.listen(env.PORT, (error) => {
     if (error !== undefined) {

@@ -1,5 +1,5 @@
 import { createHmac, randomBytes, timingSafeEqual } from "node:crypto";
-import { env } from "../env.ts";
+import { env } from "../../env.ts";
 
 const KEY_PREFIX_TAG = "kp";
 

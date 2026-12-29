@@ -1,9 +1,9 @@
-import {isScope, type Scope} from "../lib/scopes.ts";
+import {isScope, type Scope} from "../lib/security/scopes.ts";
 import {db} from "../db/database.ts";
 import {apiKey, apiKeyRole, apiRole} from "../db/schema/index.ts";
 import {eq} from "drizzle-orm";
 import {Err, Result} from "../lib/results.ts";
-import {verifyApiKey} from "../lib/apiKeys.ts";
+import {verifyApiKey} from "../lib/security/apiKeys.ts";
 
 export type ApiKeyParseError =
     | "invalid-key"

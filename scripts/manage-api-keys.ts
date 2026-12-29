@@ -7,8 +7,8 @@ import {
     apiKey as apiKeys,
     apiRole as apiRolesTable,
 } from "../src/db/schema/index.ts";
-import {generateApiKey} from "../src/lib/apiKeys.ts";
-import {SCOPE, isScope, type Scope, SCOPE_CATALOG} from "../src/lib/scopes.ts";
+import {generateApiKey} from "../src/lib/security/apiKeys.ts";
+import {SCOPE, isScope, type Scope, SCOPE_CATALOG} from "../src/lib/security/scopes.ts";
 
 function splitCsv(value: string | undefined): string[] {
     if (!value) return [];
@@ -33,15 +33,15 @@ async function setRole(name: string | undefined, rawScopes: string | undefined) 
 
     const toInsert: typeof apiRolesTable.$inferInsert = {
         name: name,
-        scopes: scopes
+        permissions: scopes
     }
 
     const [role] = await db
         .insert(apiRolesTable)
-        .values({ name: name, scopes: scopes })
+        .values({ name: name, permissions: scopes })
         .onConflictDoUpdate({
             target: apiRolesTable.name,
-            set: { scopes },
+            set: { permissions: scopes },
         })
         .returning();
 
@@ -192,7 +192,7 @@ async function updateRole(roleId: string | undefined, scope: Scope | undefined) 
     await db
         .update(apiRolesTable)
         .set({
-            scopes: sql`${apiRolesTable.scopes} || '${scope}'`
+            permissions: sql`${apiRolesTable.scopes} || '${scope}'`
         })
         .where(eq(apiRolesTable.id, roleId));
 }

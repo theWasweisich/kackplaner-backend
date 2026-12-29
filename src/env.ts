@@ -1,6 +1,6 @@
 import {configDotenv} from "dotenv";
 import { z } from "zod";
-import {logger} from "./logging.ts";
+import {logger} from "./lib/logging/logging.ts";
 
 configDotenv({ path: "../.env" });
 

@@ -1,6 +1,6 @@
 import type { Request, Response } from "express";
 import {z} from "zod";
-import {idParamSchema, isoDateTimeSchema, uuidSchema} from "../../lib/schemas.ts";
+import {idParamSchema, isoDateTimeSchema, uuidSchema} from "../../lib/http/schemas.ts";
 import {
     createEvent, deleteEvent,
     type EventError,
@@ -8,11 +8,11 @@ import {
     listEvents,
     updateEvent
 } from "../../repositories/eventRepository.ts";
-import {type ErrorSpec, sendMappedError} from "../../lib/httpErrors.ts";
+import {type ErrorSpec, sendMappedError} from "../../lib/http/httpErrors.ts";
 import express from "express";
 import {requireApiKey} from "../../middlewares/requireApiKey.ts";
-import {SCOPE} from "../../lib/scopes.ts";
-import {parseInput} from "../../lib/validation.ts";
+import {SCOPE} from "../../lib/security/scopes.ts";
+import {parseInput} from "../../lib/http/validation.ts";
 import {Err} from "../../lib/results.ts";
 import {BODY_SIZE, jsonBody} from "../../middlewares/jsonBody.ts";
 

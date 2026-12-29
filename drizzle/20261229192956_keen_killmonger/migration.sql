@@ -1,0 +1,1 @@
+ALTER TABLE "api_role" RENAME COLUMN "permissions" TO "scopes";
