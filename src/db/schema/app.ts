@@ -3,7 +3,7 @@ import {
     check,
     index,
     integer,
-    pgTable, primaryKey,
+    pgTable,
     text,
     timestamp,
     uniqueIndex,
