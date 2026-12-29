@@ -28,7 +28,19 @@ const SCOPE_TREE = {
         new: "Create new events",
         edit: "Edit a users events",
         delete: "Delete events of a user",
-    }
+    },
+    sensitive: {
+        apiKeys: {
+            list: "List all keys",
+            create: "Create new API keys and assigning a role",
+            revoke: "Revoke an API key",
+        },
+        role: {
+            view: "View all roles",
+            create: "Create a new API role",
+            edit: "Edit an api role"
+        }
+    },
 } as const satisfies Record<string, ScopeNode>;
 
 type ScopeTree = typeof SCOPE_TREE;

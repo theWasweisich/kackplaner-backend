@@ -18,8 +18,8 @@ import {
     type UserError
 } from "../../repositories/userRepository.ts";
 import {SCOPE} from "../../lib/scopes.ts";
-
-const jsonBody = express.json({ limit: "100kb" });
+import { Err } from "../../lib/results.ts";
+import {BODY_SIZE, jsonBody} from "../../middlewares/jsonBody.ts";
 
 const USER_ERRORS = {
     "not-found": { status: 404, message: "User not found" },
@@ -53,10 +53,19 @@ const createUserSchema = z.object({
     password: passwordSchema,
 });
 
+const createUserBulkSchema = createUserSchema
+    .array()
+    .min(1, "At least one user is required")
+    .max(50, "Cannot create more than 50 users at once")
+    .refine(
+        (items) => new Set(items.map((u) => u.username.trim().toLowerCase())).size === items.length,
+        { error: "Duplicate usernames in batch" },
+    );
+
 const updateUserSchema = z
     .object({
         username: usernameSchema.optional(),
-        displayName: displayNameSchema.optional(),
+        displayName: displayNameSchema,
         disabled: z.boolean().optional(),
     })
     .refine((data) => Object.values(data).some((value) => value !== undefined), {
@@ -69,19 +78,19 @@ const resetPasswordSchema = z.object({
 
 const userRouter = express.Router();
 
-userRouter.get("/", requireApiKey("users:read"), async (req, res) => {
+userRouter.get("/", requireApiKey(SCOPE.users.read), async (req: Request, res: Response) => {
     const query = parseInput(listUsersQuerySchema, req.query, res);
-    if (!query.success) return;
+    if (query instanceof Err) return;
 
-    const result = await listUsers(query.data);
+    const result = await listUsers(query.value);
     return res.json(result);
 })
 
-userRouter.get("/:id", requireApiKey("users:read"), async (req, res) => {
+userRouter.get("/:id", requireApiKey(SCOPE.users.read), async (req: Request, res: Response) => {
     const params = parseInput(idParamSchema, req.params, res);
-    if (!params.success) return;
+    if (params instanceof Err) return;
 
-    const user = await getUserById(params.data.id);
+    const user = await getUserById(params.value.id);
     if (!user) {
         return sendMappedError(res, req.logger, "not-found", USER_ERRORS);
     }
@@ -89,99 +98,94 @@ userRouter.get("/:id", requireApiKey("users:read"), async (req, res) => {
     return res.json({ user });
 });
 
-userRouter.post(
-    "/",
-    requireApiKey("users:create"),
-    jsonBody,
-    async (req, res) => {
+userRouter.post("/", requireApiKey(SCOPE.users.create), jsonBody(BODY_SIZE.medium), async (req: Request, res: Response) => {
         const body = parseInput(createUserSchema, req.body, res);
-        if (!body.success) return;
+        if (body instanceof Err) return;
 
-        const result = await createUser(body.data);
-        if (!result.success)
+        const result = await createUser(body.value);
+        if (result instanceof Err) {
             return sendMappedError(res, req.logger, result.error, USER_ERRORS);
-
-        req.logger.info("User created", { userId: result.user.id });
-        return res.status(201).json({ user: result.user });
+        }
+        req.logger.info("User created", { userId: result.value.id });
+        return res.status(201).json({ user: result.value });
     }
 )
 
-userRouter.post("/bulk", requireApiKey(SCOPE.users.create), jsonBody, async (req: Request, res: Response) => {
-    const body = parseInput(createUserSchema.array(), req.body, res);
-    if (!body.success) return;
+userRouter.post("/bulk", requireApiKey(SCOPE.users.create), jsonBody(BODY_SIZE.medium), async (req: Request, res: Response) => {
+    const body = parseInput(createUserBulkSchema, req.body, res);
+    if (body instanceof Err) return;
 
-    const result = await createUsers(body.data);
-    return res.json({
-        users: result,
+    const result = await createUsers(body.value);
+    if (result instanceof Err) {
+        return sendMappedError(res, req.logger, result.error, USER_ERRORS);
+    }
+
+    req.logger.info("Users created in bulk", { count: result.value.length });
+    return res.status(201).json({
+        users: result.value,
     });
 })
 
-userRouter.patch(
-    "/:id",
-    requireApiKey("users:update"),
-    jsonBody,
-    async (req, res) => {
+userRouter.patch("/:id", requireApiKey(SCOPE.users.update), jsonBody(BODY_SIZE.medium), async (req: Request, res: Response) => {
         const params = parseInput(idParamSchema, req.params, res);
-        if (!params.success) return;
+        if (params instanceof Err) return;
 
         const body = parseInput(updateUserSchema, req.body, res);
-        if (!body.success) return;
+        if (body instanceof Err) return;
 
-        const result = await updateUser(params.data.id, body.data);
-        if (!result.success) {
+        const result = await updateUser(params.value.id, body.value);
+        if (result instanceof Err) {
             return sendMappedError(res, req.logger, result.error, USER_ERRORS, {
-                userId: params.data.id,
+                userId: params.value.id,
             });
         }
 
-        const updatedFields = Object.entries(body.data)
+        const updatedFields = Object.entries(body.value)
             .filter(([, value]) => value !== undefined)
             .map(([key]) => key);
 
         req.logger.info("User updated", {
-            userId: result.user.id,
+            userId: result.value.id,
             fields: updatedFields,
         });
-        return res.json({ user: result.user });
+        return res.json({ user: result.value });
     },
 );
 
-userRouter.post(
-    "/:id/password/reset",
-    requireApiKey("users:password:reset"),
-    jsonBody,
-    async (req, res) => {
+userRouter.post("/:id/password/reset", requireApiKey(SCOPE.users.password.reset), jsonBody(BODY_SIZE.medium), async (req: Request, res: Response) => {
         const params = parseInput(idParamSchema, req.params, res);
-        if (!params.success) return;
+        if (params instanceof Err) return;
 
         const body = parseInput(resetPasswordSchema, req.body, res);
-        if (!body.success) return;
+        if (body instanceof Err) return;
 
-        const result = await resetUserPassword(params.data.id, body.data.password);
-        if (!result.success) {
+        const result = await resetUserPassword(params.value.id, body.value.password);
+        if (result instanceof Err) {
             return sendMappedError(res, req.logger, result.error, USER_ERRORS, {
-                userId: params.data.id,
+                userId: params.value.id,
             });
         }
 
-        req.logger.info("User password reset", { userId: result.user.id });
-        return res.json({ user: result.user });
+        req.logger.info("User password reset", { userId: result.value.id });
+        return res.json({ user: result.value });
     },
 );
 
-userRouter.delete("/:id", requireApiKey("users:delete"), async (req, res) => {
+userRouter.delete("/:id", requireApiKey(SCOPE.users.delete), async (req: Request, res: Response) => {
     const params = parseInput(idParamSchema, req.params, res);
-    if (!params.success) return;
+    if (params instanceof Err) return;
 
-    const result = await deleteUser(params.data.id);
-    if (!result.success) {
+    const result = await deleteUser(params.value.id);
+    if (result instanceof Err) {
         return sendMappedError(res, req.logger, result.error, USER_ERRORS, {
-            userId: params.data.id,
+            userId: params.value.id,
         });
     }
 
-    req.logger.info("User deleted", { userId: params.data.id });
+    req.logger.info("User deleted", { userId: params.value.id });
     return res.status(204).send();
 });
 
-export default userRouter;
+export {
+    userRouter
+};

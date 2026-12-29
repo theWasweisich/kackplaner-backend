@@ -1,6 +1,6 @@
 import express, { type Request, type Response } from "express";
 import {requireApiKey} from "../../middlewares/requireApiKey.ts";
-import {SCOPE, type Scope} from "../../lib/scopes.ts";
+import {SCOPE} from "../../lib/scopes.ts";
 import {existingUsernameSchema, passwordSchema, uuidSchema} from "../../lib/schemas.ts";
 import {z} from "zod";
 import {parseInput} from "../../lib/validation.ts";
@@ -12,6 +12,8 @@ import {
     verifyUserCredentials
 } from "../../repositories/authRepository.ts";
 import { sendMappedError, type ErrorSpec } from "../../lib/httpErrors.ts";
+import {Err} from "../../lib/results.ts";
+import {BODY_SIZE, jsonBody} from "../../middlewares/jsonBody.ts";
 
 const VERIFY_ERRORS = {
     "invalid-credentials": {
@@ -37,8 +39,6 @@ const CHANGE_PASSWORD_ERRORS = {
     "conflict": { status: 409, message: "Password changed concurrently; retry" },
 } satisfies Record<ChangePasswordError, ErrorSpec>;
 
-const jsonBody = express.json({ limit: "16kb" });
-
 const existingPasswordSchema = z
     .string()
     .min(1, "Password is required")
@@ -62,57 +62,57 @@ const revokeSessionSchema = z.object({
 
 export const authRouter = express.Router();
 
-authRouter.post("/verify", requireApiKey(SCOPE.auth.verify), jsonBody, async (req: Request, res: Response) => {
+authRouter.post("/verify", requireApiKey(SCOPE.auth.verify), jsonBody(BODY_SIZE.small), async (req: Request, res: Response) => {
     const body = parseInput(verifySchema, req.body, res);
-    if (!body.success) return;
+    if (body instanceof Err) return;
 
     const result = await verifyUserCredentials(
-        body.data.username,
-        body.data.password,
+        body.value.username,
+        body.value.password,
     );
 
-    if (!result.success) {
+    if (result instanceof Err) {
         return sendMappedError(res, req.logger, result.error, VERIFY_ERRORS);
     }
 
     req.logger.info("User credentials verified", {
-        userId: result.user.id
+        userId: result.value.user.id
     });
 
     return res.json({
-        user: result.user,
-        scopes: result.scopes,
+        user: result.value.user,
+        scopes: result.value.scopes,
     });
 });
 
-authRouter.patch("/password", requireApiKey(SCOPE.auth.password.update), jsonBody, async (req: Request, res: Response) => {
+authRouter.patch("/password", requireApiKey(SCOPE.auth.password.update), jsonBody(BODY_SIZE.small), async (req: Request, res: Response) => {
     const body = parseInput(changePasswordSchema, req.body, res);
-    if (!body.success) return;
+    if (body instanceof Err) return;
 
     const result = await changeUserPassword(
-        body.data.userId,
-        body.data.currentPassword,
-        body.data.newPassword,
+        body.value.userId,
+        body.value.currentPassword,
+        body.value.newPassword,
     );
 
-    if (!result.success) {
+    if (result instanceof Err) {
         return sendMappedError(res, req.logger, result.error, CHANGE_PASSWORD_ERRORS, {
-            userId: body.data.userId
+            userId: body.value.userId
         });
     }
 
     req.logger.info("User password changed", {
-        userId: result.user.id,
+        userId: result.value.id,
     });
 
-    return res.json({ user: result.user });
+    return res.json({ user: result.value });
 })
 
-authRouter.post("/sessions/revoke", requireApiKey(SCOPE.auth.revokeSessions), jsonBody, async (req: Request, res: Response) => {
+authRouter.post("/sessions/revoke", requireApiKey(SCOPE.auth.revokeSessions), jsonBody(BODY_SIZE.small), async (req: Request, res: Response) => {
     const body = parseInput(revokeSessionSchema, req.body, res);
-    if (!body.success) return;
+    if (body instanceof Err) return;
 
-    const user = await revokeUserSession(body.data.userId);
+    const user = await revokeUserSession(body.value.userId);
     if (!user) {
         return res.status(404).json({ error: "User not found" });
     }

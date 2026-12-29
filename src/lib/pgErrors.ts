@@ -1,3 +1,5 @@
+import { Result } from "./results.ts";
+
 const SQLSTATE_PATTERN = /^[0-9A-Z]{5}$/;
 
 export const PG_ERROR = {
@@ -5,6 +7,13 @@ export const PG_ERROR = {
     UNIQUE_VIOLATION: "23505",
     CHECK_VIOLATION: "23514",
 } as const;
+
+export type PgErrorCode = (typeof PG_ERROR)[keyof typeof PG_ERROR];
+export type PgErrorMap<E> = Partial<Record<PgErrorCode, E>>;
+
+export type PgResult<T, E extends string> =
+    | { success: true, data: T }
+    | { success: false; error: E };
 
 export function getPgErrorCode(error: unknown): string | undefined {
     let current: unknown = error;
@@ -25,4 +34,20 @@ export function getPgErrorCode(error: unknown): string | undefined {
     }
 
     return undefined;
+}
+
+export async function withPgErrorMap<T, E extends string>(
+    operation: () => Promise<T>,
+    errorMap: PgErrorMap<E>
+): Promise<Result<T, E>> {
+    try {
+        return Result.ok(await operation());
+    } catch (err) {
+        const code = getPgErrorCode(err);
+        if (code !== undefined && Object.keys(errorMap).includes(code)) {
+            const mapped = errorMap[code as PgErrorCode];
+            if (mapped !== undefined) return Result.err(mapped);
+        }
+        throw err;
+    }
 }

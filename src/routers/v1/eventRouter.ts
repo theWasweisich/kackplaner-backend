@@ -13,9 +13,14 @@ import express from "express";
 import {requireApiKey} from "../../middlewares/requireApiKey.ts";
 import {SCOPE} from "../../lib/scopes.ts";
 import {parseInput} from "../../lib/validation.ts";
+import {Err} from "../../lib/results.ts";
+import {BODY_SIZE, jsonBody} from "../../middlewares/jsonBody.ts";
 
 const isStartBeforeEnd =
     (start: Date | undefined, end?: Date | null)=> !start || !end || end > start;
+
+const isFromDateBeforeOnOrToDate =
+    (from: Date | undefined, to?: Date | undefined) => !from || !to || to >= from;
 
 const titleSchema = z
     .string()
@@ -32,14 +37,14 @@ const listEventsQuerySchema = z
         offset: z.coerce.number().int().min(0).default(0),
     })
     .refine(
-        (data) => isStartBeforeEnd(data.fromDate, data.toDate),
-        { error: "toDate must be after fromDate", path: ["toDate"] },
+        (data) => isFromDateBeforeOnOrToDate(data.fromDate, data.toDate),
+        { error: "toDate must be after or on fromDate", path: ["toDate"] },
     );
 
 const createEventSchema = z
     .object({
         userId: uuidSchema,
-        title: titleSchema.optional(),
+        title: titleSchema.nullable().optional(),
         start: isoDateTimeSchema,
         end: isoDateTimeSchema.nullable().optional(),
         microlax: z.boolean().default(false),
@@ -47,12 +52,12 @@ const createEventSchema = z
     })
     .refine(
         (data) => isStartBeforeEnd(data.start, data.end),
-        { error: "end must be after start", path: ["end"] },
+        { error: "End must be after start", path: ["end"] },
     );
 
 const updateEventSchema = z
     .object({
-        title: titleSchema.optional(),
+        title: titleSchema.nullable().optional(),
         start: isoDateTimeSchema.optional(),
         end: isoDateTimeSchema.nullable().optional(),
         microlax: z.boolean().optional(),
@@ -75,84 +80,83 @@ const EVENT_ERROR_MAP = {
 
 
 export const eventRouter = express.Router();
-const jsonBody = express.json({ limit: "16kb" });
 
 eventRouter.get("/", requireApiKey(SCOPE.events.view), async (req: Request, res: Response) => {
     const query = parseInput(listEventsQuerySchema, req.query, res);
-    if (!query.success) return;
+    if (query instanceof Err) return;
 
-    const result = await listEvents(query.data);
+    const result = await listEvents(query.value);
     return res.json(result);
 })
 
 eventRouter.get("/:id", requireApiKey(SCOPE.events.view), async (req: Request, res: Response) => {
     const params = parseInput(idParamSchema, req.params, res);
-    if (!params.success) return;
+    if (params instanceof Err) return;
 
-    const row = await getEventById(params.data.id);
+    const row = await getEventById(params.value.id);
     if (!row) {
         return sendMappedError(res, req.logger, "not-found", EVENT_ERROR_MAP);
     }
     return res.json({ event: row });
 })
 
-eventRouter.post("/", requireApiKey(SCOPE.events.new), jsonBody, async (req: Request, res: Response) => {
+eventRouter.post("/", requireApiKey(SCOPE.events.new), jsonBody(BODY_SIZE.small), async (req: Request, res: Response) => {
     const body = parseInput(createEventSchema, req.body, res);
-    if (!body.success) return;
+    if (body instanceof Err) return;
 
-    const result = await createEvent(body.data);
-    if (!result.success) {
+    const result = await createEvent(body.value);
+    if (result instanceof Err) {
         return sendMappedError(res, req.logger, result.error, EVENT_ERROR_MAP, {
-            userId: body.data.userId,
+            userId: body.value.userId,
         });
     }
 
     req.logger.info("Event created", {
-        eventId: result.event.id,
-        userId: result.event.userId,
+        eventId: result.value.id,
+        userId: result.value.userId,
     });
-    return res.status(201).json({ event: result.event });
+    return res.status(201).json({ event: result.value });
 })
 
-eventRouter.patch("/:id", requireApiKey(SCOPE.events.edit), jsonBody, async (req: Request, res: Response) => {
+eventRouter.patch("/:id", requireApiKey(SCOPE.events.edit), jsonBody(BODY_SIZE.small), async (req: Request, res: Response) => {
     const params = parseInput(idParamSchema, req.params, res);
-    if (!params.success) return;
+    if (params instanceof Err) return;
 
     const body = parseInput(updateEventSchema, req.body, res);
-    if (!body.success) return;
+    if (body instanceof Err) return;
 
-    const result = await updateEvent(params.data.id, body.data);
-    if (!result.success) {
+    const result = await updateEvent(params.value.id, body.value);
+    if (result instanceof Err) {
         return sendMappedError(res, req.logger, result.error, EVENT_ERROR_MAP, {
-            eventId: params.data.id,
+            eventId: params.value.id,
         });
     }
 
-    const updatedFields = Object.entries(body.data)
+    const updatedFields = Object.entries(body.value)
         .filter(([, value]) => value !== undefined)
         .map(([key]) => key);
 
     req.logger.info("Event updated", {
-        eventId: result.event.id,
-        userId: result.event.userId,
+        eventId: result.value.id,
+        userId: result.value.userId,
         fields: updatedFields,
     });
-    return res.json({ event: result.event });
+    return res.json({ event: result.value });
 });
 
 eventRouter.delete("/:id", requireApiKey(SCOPE.events.delete), async (req: Request, res: Response) => {
     const params = parseInput(idParamSchema, req.params, res);
-    if (!params.success) return;
+    if (params instanceof Err) return;
 
-    const result = await deleteEvent(params.data.id);
-    if (!result.success) {
+    const result = await deleteEvent(params.value.id);
+    if (result instanceof Err) {
         return sendMappedError(res, req.logger, result.error, EVENT_ERROR_MAP, {
-            eventId: params.data.id,
+            eventId: params.value.id,
         });
     }
 
     req.logger.info("Event deleted", {
-        eventId: params.data.id
+        eventId: params.value.id
     });
     return res.status(204).send();
 })

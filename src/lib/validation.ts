@@ -1,5 +1,6 @@
 import type { Request, Response, NextFunction } from "express";
 import type { z } from "zod";
+import {Result} from "./results.ts";
 
 export interface ValidationIssue {
     path: string;
@@ -13,11 +14,12 @@ export function formatZodIssues(error: z.ZodError): ValidationIssue[] {
     }));
 }
 
+type ParseError = "unknown";
 export type ParseResult<T> =
     | { success: true, data: z.infer<T> }
     | { success: false }
 
-export function parseInput<T extends z.ZodType>(schema: T, input: unknown, res: Response): ParseResult<T> {
+export function parseInput<T extends z.ZodType>(schema: T, input: unknown, res: Response): Result<z.infer<T>, ParseError> {
     const result = schema.safeParse(input);
 
     if (!result.success) {
@@ -25,8 +27,8 @@ export function parseInput<T extends z.ZodType>(schema: T, input: unknown, res: 
             error: "Validation failed",
             issues: formatZodIssues(result.error),
         });
-        return { success: false }
+        return Result.err("unknown");
     }
 
-    return { success: true, data: result.data }
+    return Result.ok(result.data);
 }

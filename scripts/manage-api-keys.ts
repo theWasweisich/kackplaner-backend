@@ -1,6 +1,6 @@
 import "../src/env.ts";
 import { parseArgs } from "node:util";
-import { and, eq, inArray, isNull } from "drizzle-orm";
+import {and, eq, inArray, isNull, sql, type SQL} from "drizzle-orm";
 import {db} from "../src/db/database.ts";
 import {
     apiKeyRole as apiKeyRoleTable,
@@ -8,7 +8,7 @@ import {
     apiRole as apiRolesTable,
 } from "../src/db/schema/index.ts";
 import {generateApiKey} from "../src/lib/apiKeys.ts";
-import { API_SCOPES, isApiScope, type ApiScope } from "../src/lib/scopes.ts";
+import {SCOPE, isScope, type Scope, SCOPE_CATALOG} from "../src/lib/scopes.ts";
 
 function splitCsv(value: string | undefined): string[] {
     if (!value) return [];
@@ -22,14 +22,14 @@ async function setRole(name: string | undefined, rawScopes: string | undefined) 
     if (!name) throw new Error("--name is required");
 
     const parsedScopes = splitCsv(rawScopes);
-    const invalid = parsedScopes.filter(scope => !isApiScope(scope));
+    const invalid = parsedScopes.filter(scope => !isScope(scope));
     if (invalid.length > 0) {
         throw new Error(
-            `Invalid scope(s): ${invalid.join(", ")}. Valid scopes: ${API_SCOPES.join(", ")}`,
+            `Invalid scope(s): ${invalid.join(", ")}. Valid scopes: ${SCOPE_CATALOG.join(", ")}`,
         );
     }
 
-    const scopes = Array.from(new Set(parsedScopes)) as ApiScope[];
+    const scopes = Array.from(new Set(parsedScopes)) as Scope[];
 
     const toInsert: typeof apiRolesTable.$inferInsert = {
         name: name,
@@ -166,6 +166,37 @@ async function listKeys() {
     );
 }
 
+async function listRoles(scope?: string) {
+    type SelectedRole = typeof apiRolesTable.$inferSelect;
+    const whereClauses: SQL[] = [];
+
+    if (scope) {
+        whereClauses.push(eq(apiRolesTable.id, scope));
+    }
+
+    const roles: SelectedRole[] = await db.select().from(apiRolesTable).where(and(...whereClauses));
+
+    console.table(
+        Array.from(roles).map(role => ({
+            ...role,
+            id: role.id.split("-")[0],
+            // scopes: role.scopes.join(", "),
+        })),
+    );
+}
+
+async function updateRole(roleId: string | undefined, scope: Scope | undefined) {
+    if (!roleId) throw new Error("--roleId is required");
+    if (!scope) throw new Error("--scope is required");
+
+    await db
+        .update(apiRolesTable)
+        .set({
+            scopes: sql`${apiRolesTable.scopes} || '${scope}'`
+        })
+        .where(eq(apiRolesTable.id, roleId));
+}
+
 async function revokeKey(prefix: string | undefined) {
     if (!prefix) throw new Error("--prefix is required");
 
@@ -186,6 +217,7 @@ const COMMANDS = [
     "create-key",
     "list-keys",
     "revoke-key",
+    "list-roles"
 ] as const;
 
 async function main() {
@@ -196,6 +228,8 @@ async function main() {
             scopes: { type: "string" },
             roles: { type: "string" },
             prefix: { type: "string" },
+            scope: { type: "string" },
+            roleId: { type: "string" },
             "expires-in-days": { type: "string" },
         },
     });
@@ -214,6 +248,9 @@ async function main() {
             break;
         case "revoke-key":
             await revokeKey(values.prefix);
+            break;
+        case "list-roles":
+            await listRoles(values.scope);
             break;
         default:
             throw new Error(`Usage: manage-api-keys.ts <${COMMANDS.join("|")}> [flags]`);

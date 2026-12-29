@@ -2,7 +2,9 @@ import {and, asc, count, eq, ilike, isNull, or, sql, type SQL,} from "drizzle-or
 import {db} from "../db/database.ts";
 import {user as userTable} from "../db/schema/index.ts";
 import {hashPassword} from "../lib/passwords.ts";
-import {getPgErrorCode, PG_ERROR} from "../lib/pgErrors.ts";
+import {PG_ERROR, type PgErrorCode, withPgErrorMap} from "../lib/pgErrors.ts";
+import {Result} from "../lib/results.ts";
+import {compactDefined} from "../lib/objects.ts";
 
 export const publicUserColumns = {
     id: userTable.id,
@@ -14,10 +16,23 @@ export const publicUserColumns = {
     updatedAt: userTable.updatedAt,
 };
 
+export type SelectedUser = typeof userTable.$inferSelect;
 export type PublicUser = Pick<
-    typeof userTable.$inferSelect,
+    SelectedUser,
     keyof typeof publicUserColumns
 >;
+
+export function toPublicUser(user: typeof userTable.$inferSelect): PublicUser {
+    return {
+        id: user.id,
+        username: user.username,
+        displayName: user.displayName,
+        tokenVersion: user.tokenVersion,
+        disabledAt: user.disabledAt,
+        createdAt: user.createdAt,
+        updatedAt: user.updatedAt
+    };
+}
 
 type UserErrorNotFound = "not-found";
 type UserErrorUsernameTaken = "username-taken";
@@ -52,24 +67,13 @@ export interface UpdateUserInput {
 }
 
 export type CreateUserError = UserErrorUsernameTaken;
-export type CreateUserResult =
-    | { success: true, user: PublicUser }
-    | { success: false, error?: CreateUserError };
-
 export type UpdateUserError = UserErrorNotFound | UserErrorUsernameTaken;
-export type UpdateUserResult =
-    | { success: true, user: PublicUser }
-    | { success: false, error: UpdateUserError };
-
 export type ResetPasswordError = UserErrorNotFound;
-export type ResetPasswordResult =
-    | { success: true, user: PublicUser }
-    | { success: false, error: ResetPasswordError };
-
 export type DeleteUserError = UserErrorNotFound | UserErrorHasReferences;
-export type DeleteUserResult =
-    | { success: true }
-    | { success: false, error: DeleteUserError };
+
+const USERNAME_UNIQUE_ERROR_MAP = {
+    [PG_ERROR.UNIQUE_VIOLATION]: "username-taken",
+} satisfies Partial<Record<PgErrorCode, "username-taken">>;
 
 function escapeLikePattern(value: string): string {
     return value.replace(/[\\%_]/g, "\\$&");
@@ -127,25 +131,26 @@ interface UserCreateValues {
 }
 
 async function createUsersBulk(creationValues: UserCreateValues[]) {
-    const insertedUsers: PublicUser[] = await db.transaction(async tx => {
-        return await tx.insert(userTable).values(creationValues).returning();
-    });
-
-    return insertedUsers;
+    return await withPgErrorMap(
+        () => db.insert(userTable).values(creationValues).returning(publicUserColumns),
+        USERNAME_UNIQUE_ERROR_MAP
+    );
 }
 
-export async function createUsers(inputs: CreateUserInput[]): Promise<PublicUser[]> {
-    const creationValues: UserCreateValues[] = [];
+export async function createUsers(inputs: CreateUserInput[]): Promise<Result<PublicUser[], CreateUserError>> {
+    const creationValues: UserCreateValues[] = await Promise.all(inputs.map(inputToCreation));
 
-    for (const input of inputs) {
-        creationValues.push(await inputToCreation(input));
+    const res = await createUsersBulk(creationValues);
+    if (!res.ok) {
+        return Result.err(res.error);
     }
-
-    return await createUsersBulk(creationValues);
+    const created = res.value;
+    if (!created) throw new Error("Inserting into user returned no row");
+    return Result.ok(created);
 }
 
 async function inputToCreation(input: CreateUserInput): Promise<UserCreateValues> {
-    const normalizedUsername = input.username.trim();
+    const normalizedUsername = input.username.toLowerCase().trim();
     return {
         username: normalizedUsername,
         displayName: input.displayName ?? normalizedUsername,
@@ -155,103 +160,80 @@ async function inputToCreation(input: CreateUserInput): Promise<UserCreateValues
 
 export async function createUser(
     input: CreateUserInput
-): Promise<CreateUserResult> {
-    try {
-        const [created] = await db
-            .insert(userTable)
-            .values(await inputToCreation(input))
-            .returning(publicUserColumns);
+): Promise<Result<PublicUser, CreateUserError>> {
+    const values = await inputToCreation(input);
 
-        if (!created)
-            return { success: false }
-
-        return { success: true, user: created };
-    } catch (err) {
-        if (getPgErrorCode(err) === PG_ERROR.UNIQUE_VIOLATION) {
-            return { success: false, error: "username-taken" };
-        }
-        throw err;
-    }
+    const result = await withPgErrorMap(
+        () => db.insert(userTable).values(values).returning(publicUserColumns),
+        USERNAME_UNIQUE_ERROR_MAP
+    );
+    if (!result.ok) return result;
+    const [created] = result.value;
+    return Result.ok(created);
 }
 
 export async function updateUser(
     userId: string,
     input: UpdateUserInput,
-): Promise<UpdateUserResult> {
-    try {
-        const [updated] = await db
-            .update(userTable)
-            .set({
-                ...(input.username !== undefined
-                    ? { username: input.username.trim() }
+): Promise<Result<PublicUser, UpdateUserError>> {
+    const updateOperation = db
+        .update(userTable)
+        .set({
+            ...compactDefined({
+                username: input.username?.trim().toLowerCase(),
+                displayName: input.displayName,
+            }),
+            ...(input.disabled === true
+                ? {
+                    disabledAt: sql`coalesce(${userTable.disabledAt}, now())`,
+                    tokenVersion: sql`${userTable.tokenVersion} + 1`,
+                }
+                : input.disabled === false
+                    ? { disabledAt: null }
                     : {}),
-                ...(input.displayName !== undefined
-                    ? { displayName: input.displayName }
-                    : {}),
-                ...(input.disabled === true
-                    ? {
-                        disabledAt: sql`coalesce(${userTable.disabledAt}, now())`,
-                        tokenVersion: sql`${userTable.tokenVersion} + 1`,
-                    }
-                    : {}),
-                ...(input.disabled === false ? { disabledAt: null } : {}),
-                updatedAt: new Date(),
-            })
-            .where(eq(userTable.id, userId))
-            .returning(publicUserColumns);
+        })
+        .where(eq(userTable.id, userId))
+        .returning(publicUserColumns);
 
-        if (!updated) {
-            return { success: false, error: "not-found" };
-        }
+    const result = await withPgErrorMap(() => updateOperation, USERNAME_UNIQUE_ERROR_MAP);
 
-        return { success: true, user: updated };
-    } catch (err) {
-        if (getPgErrorCode(err) === PG_ERROR.UNIQUE_VIOLATION) {
-            return { success: false, error: "username-taken" };
-        }
-        throw err;
-    }
+    if (!result.ok) return result;
+    const [updated] = result.value;
+    if (!updated) return Result.err("not-found");
+
+    return Result.ok(updated);
 }
 
 export async function resetUserPassword(
     userId: string,
     newPassword: string,
-): Promise<ResetPasswordResult> {
+): Promise<Result<PublicUser, ResetPasswordError>> {
     const passwordHash = await hashPassword(newPassword);
+    const updateValues = {
+        passwordHash: passwordHash,
+        tokenVersion: sql`${userTable.tokenVersion} + 1`,
+    }
 
-    const [updated] = await db
+    const operation = db
         .update(userTable)
-        .set({
-            passwordHash: passwordHash,
-            tokenVersion: sql`${userTable.tokenVersion} + 1`,
-            updatedAt: new Date(),
-        })
+        .set(updateValues)
         .where(eq(userTable.id, userId))
         .returning(publicUserColumns);
 
-    if (!updated) {
-        return { success: false, error: "not-found" };
-    }
-
-    return { success: true, user: updated };
+    const [updated] = await operation;
+    if (!updated) return Result.err("not-found");
+    return Result.ok(updated);
 }
 
-export async function deleteUser(userId: string): Promise<DeleteUserResult> {
-    try {
-        const [deleted] = await db
-            .delete(userTable)
-            .where(eq(userTable.id, userId))
-            .returning({ id: userTable.id });
+export async function deleteUser(userId: string): Promise<Result<void, DeleteUserError>> {
+    const operation = db.delete(userTable).where(eq(userTable.id, userId)).returning({ id: userTable.id });
+    const pgErrorMap = {
+        [PG_ERROR.FOREIGN_KEY_VIOLATION]: "has-references"
+    } satisfies Partial<Record<PgErrorCode, DeleteUserError>>;
 
-        if (!deleted) {
-            return { success: false, error: "not-found" };
-        }
+    const result = await withPgErrorMap(() => operation, pgErrorMap);
 
-        return { success: true };
-    } catch (err) {
-        if (getPgErrorCode(err) === PG_ERROR.FOREIGN_KEY_VIOLATION) {
-            return { success: false, error: "has-references" };
-        }
-        throw err;
-    }
+    if (!result.ok) return result;
+    if (result.value.length === 0) return Result.err("not-found");
+    return Result.empty();
 }

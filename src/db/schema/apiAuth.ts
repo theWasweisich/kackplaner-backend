@@ -1,5 +1,5 @@
 import {pgTable, primaryKey, text, timestamp, uuid} from "drizzle-orm/pg-core";
-import type {ApiScope} from "../../lib/scopes.ts";
+import type {Scope} from "../../lib/scopes.ts";
 
 export const apiKey = pgTable("api_key", {
     id: uuid().defaultRandom().primaryKey(),
@@ -14,7 +14,7 @@ export const apiKey = pgTable("api_key", {
 export const apiRole = pgTable("api_role", {
     id: uuid().defaultRandom().primaryKey(),
     name: text().notNull().unique(),
-    scopes: text().$type<ApiScope>().array().notNull().default([]),
+    scopes: text().$type<Scope>().array().notNull().default([]),
     createdAt: timestamp({ withTimezone: true }).defaultNow().notNull(),
 });
 

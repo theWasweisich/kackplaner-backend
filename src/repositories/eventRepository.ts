@@ -1,9 +1,10 @@
 import { db } from "../db/database.ts";
 import { event as eventTable } from "../db/schema/index.ts";
-import { PG_ERROR, getPgErrorCode } from "../lib/pgErrors.ts";
+import {PG_ERROR, withPgErrorMap, type PgErrorCode} from "../lib/pgErrors.ts";
 import {and, asc, count, eq, gte, lte, type SQL} from "drizzle-orm";
-
-const ONE_HOUR_IN_MS = 60 * 60 * 1000;
+import * as timeLib from "../lib/time.ts";
+import {Result} from "../lib/results.ts";
+import {compactDefined} from "../lib/objects.ts";
 
 export const publicEventColumns = {
     id: eventTable.id,
@@ -36,7 +37,7 @@ interface ListEventsInput {
 }
 
 export interface CreateEventInput {
-    title?: string;
+    title?: string | null;
     start: Date;
     end?: Date | null;
     microlax: boolean;
@@ -46,7 +47,7 @@ export interface CreateEventInput {
 
 
 export interface UpdateEventInput {
-    title?: string;
+    title?: string | null;
     start?: Date;
     end?: Date | null;
     microlax?: boolean;
@@ -55,24 +56,13 @@ export interface UpdateEventInput {
 
 
 export type CreateEventError = EventErrorUserNotFound | EventErrorInvalidTimeRange;
-export type CreateEventResult =
-    | { success: true, event: PublicEvent }
-    | { success: false, error?: CreateEventError };
-
 export type UpdateEventError = EventErrorNotFound | EventErrorInvalidTimeRange;
-export type UpdateEventResult =
-    | { success: true, event: PublicEvent }
-    | { success: false, error: UpdateEventError };
-
 export type DeleteEventError = EventErrorNotFound;
-export type DeleteEventResult =
-    | { success: true }
-    | { success: false, error: DeleteEventError };
 
 function resolveEnd(allDay: boolean, start: Date, end?: Date | null): Date | null {
     if (end !== undefined) return end;
     if (allDay) return null;
-    return new Date(start.getTime() + ONE_HOUR_IN_MS);
+    return timeLib.addExact(start, { hours: 1 });
 }
 
 function eventByIdWhereClause(eventId: string) {
@@ -123,7 +113,7 @@ export async function getEventById(eventId: string): Promise<PublicEvent | null>
 }
 
 
-export async function createEvent(input: CreateEventInput): Promise<CreateEventResult> {
+export async function createEvent(input: CreateEventInput): Promise<Result<PublicEvent, CreateEventError>> {
     const end = resolveEnd(input.allDay, input.start, input.end);
 
     const eventValues: typeof eventTable.$inferInsert = {
@@ -135,68 +125,58 @@ export async function createEvent(input: CreateEventInput): Promise<CreateEventR
         allDay: input.allDay,
     };
 
-    try {
-        const [created] = await db
+    const result = await withPgErrorMap(
+        () => db
             .insert(eventTable)
             .values(eventValues)
-            .returning(publicEventColumns);
+            .returning(publicEventColumns),
+        {
+            [PG_ERROR.FOREIGN_KEY_VIOLATION]: "user-not-found",
+            [PG_ERROR.CHECK_VIOLATION]: "invalid-time-range",
+        } satisfies Partial<Record<PgErrorCode, CreateEventError>>
+    );
 
-        if (!created)
-            return { success: false, error: undefined };
+    if (!result.ok) return result;
+    const [created] = result.value;
 
-        return { success: true, event: created }
-    } catch (err) {
-        switch (getPgErrorCode(err)) {
-            case PG_ERROR.FOREIGN_KEY_VIOLATION: return { success: false, error: "user-not-found" };
-            case PG_ERROR.CHECK_VIOLATION: return { success: false, error: "invalid-time-range" };
-        }
-        throw err;
-    }
+    if (!created) throw new Error("Something went wrong during event creation");
+    return Result.ok(created);
 }
 
-function addIfNotUndefined<T>(input: T, item: keyof T) {
-    if (input[item] === undefined) return {};
-    return { [item]: input[item] };
-}
+export async function updateEvent(eventId: string, input: UpdateEventInput): Promise<Result<PublicEvent, UpdateEventError>> {
+    const values = compactDefined({
+        title: input.title,
+        start: input.start,
+        end: input.end,
+        allDay: input.allDay,
+        microlax: input.microlax,
+    }) satisfies Partial<typeof eventTable.$inferInsert>;
 
-export async function updateEvent(eventId: string, input: UpdateEventInput): Promise<UpdateEventResult> {
-    try {
-        const values: Partial<typeof eventTable.$inferInsert> = {
-            ...addIfNotUndefined(input, "title"),
-            ...addIfNotUndefined(input, "start"),
-            ...addIfNotUndefined(input, "end"),
-            ...addIfNotUndefined(input, "allDay"),
-            ...addIfNotUndefined(input, "microlax"),
-        };
-
-        const [updated] = await db
+    const result = await withPgErrorMap(
+        () => db
             .update(eventTable)
             .set(values)
             .where(eventByIdWhereClause(eventId))
-            .returning(publicEventColumns);
+            .returning(publicEventColumns),
+        {
+            [PG_ERROR.CHECK_VIOLATION]: "invalid-time-range"
+        } satisfies Partial<Record<PgErrorCode, UpdateEventError>>
+    );
 
-        if (!updated) {
-            return { success: false, error: "not-found" }
-        }
+    if (!result.ok) return result;
 
-        return { success: true, event: updated };
-    } catch (err) {
-        if (getPgErrorCode(err) === PG_ERROR.CHECK_VIOLATION) {
-            return { success: false, error: "invalid-time-range" };
-        }
-        throw err;
-    }
+    const [updated] = result.value;
+    if (!updated) return Result.err("not-found");
+
+    return Result.ok(updated);
 }
 
-export async function deleteEvent(eventId: string): Promise<DeleteEventResult> {
+export async function deleteEvent(eventId: string): Promise<Result<void, DeleteEventError>> {
     const [deleted] = await db
         .delete(eventTable)
         .where(eventByIdWhereClause(eventId))
         .returning({ id: eventTable.id });
 
-    if (!deleted) {
-        return { success: false, error: "not-found" };
-    }
-
-    return { success: true };
+    if (!deleted) return Result.err("not-found");
+    return Result.empty();
 }
