@@ -6,7 +6,7 @@ import { auditLog, user as userTable } from "../../src/db/schema/index.ts";
 
 describe("integration smoke tests", () => {
     it("responds to GET /health", async () => {
-        const _res = await request(app).get("health").expect(200);
+        const _res = await request(app).get("/health").expect(200);
     });
 
     it("has migrated core tables available in Postgres", async () => {
