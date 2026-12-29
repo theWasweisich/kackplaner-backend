@@ -3,15 +3,13 @@ import {
     check,
     index,
     integer,
-    interval,
     pgTable, primaryKey,
     text,
     timestamp,
     uniqueIndex,
     uuid
 } from "drizzle-orm/pg-core";
-import {defineRelations, type SQL, sql} from "drizzle-orm";
-import type {Scope} from "../../lib/security/scopes.ts";
+import {defineRelations, sql} from "drizzle-orm";
 import type {UserPermission} from "../../lib/security/userPermissions.ts";
 
 export const user = pgTable(
@@ -50,7 +48,6 @@ export const userGroup = pgTable("user_group", {
         .notNull()
         .references(() => group.id, { onDelete: "cascade" }),
 }, (table) => [
-    primaryKey({ columns: [table.groupId, table.userId] }),
     index("user_group_group_id_idx").on(table.groupId),
 ]);
 

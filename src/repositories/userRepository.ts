@@ -174,7 +174,6 @@ async function createUsersFromValues(
 
 export async function createUsers(inputs: CreateUserInput[], audit: AuditContext): Promise<Result<PublicUser[], CreateUserError>> {
     const creationValues: UserCreateValues[] = await Promise.all(inputs.map(inputToCreation));
-    const result = await createUsersFromValues(creationValues, audit);
     return await createUsersFromValues(creationValues, audit);
 }
 

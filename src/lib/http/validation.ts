@@ -1,4 +1,4 @@
-import type { Request, Response, NextFunction } from "express";
+import type { Response } from "express";
 import type { z } from "zod";
 import {Result} from "../results.ts";
 

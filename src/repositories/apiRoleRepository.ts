@@ -70,18 +70,6 @@ async function removeScope(roleId: string, scope: Scope): Promise<Result<void, M
 
 export type RoleHasScopeError = "not-found";
 
-async function roleHasScope(roleId: string, scope: Scope): Promise<Result<boolean, RoleHasScopeError>> {
-    const selectedRoles: SelectedRole[] = await db
-        .select()
-        .from(apiRole)
-        .where(eq(apiRole.id, roleId));
-
-    const [role] = selectedRoles;
-    if (!role) return Result.err("not-found");
-
-    return Result.ok(role.scopes.includes(scope));
-}
-
 export const modifyScopes = {
     add: addScope,
     remove: removeScope,

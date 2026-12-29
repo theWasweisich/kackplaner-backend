@@ -1,6 +1,6 @@
 import "../src/env.ts";
 import { parseArgs } from "node:util";
-import {and, eq, inArray, isNull, sql, type SQL} from "drizzle-orm";
+import {and, eq, inArray, isNull, type SQL} from "drizzle-orm";
 import {db} from "../src/db/database.ts";
 import {
     apiKeyRole as apiKeyRoleTable,
@@ -8,7 +8,7 @@ import {
     apiRole as apiRolesTable,
 } from "../src/db/schema/index.ts";
 import {generateApiKey} from "../src/lib/security/apiKeys.ts";
-import {SCOPE, isScope, type Scope, SCOPE_CATALOG} from "../src/lib/security/scopes.ts";
+import {isScope, type Scope, SCOPE_CATALOG} from "../src/lib/security/scopes.ts";
 
 function splitCsv(value: string | undefined): string[] {
     if (!value) return [];
@@ -25,23 +25,18 @@ async function setRole(name: string | undefined, rawScopes: string | undefined) 
     const invalid = parsedScopes.filter(scope => !isScope(scope));
     if (invalid.length > 0) {
         throw new Error(
-            `Invalid scope(s): ${invalid.join(", ")}. Valid scopes: ${SCOPE_CATALOG.join(", ")}`,
+            `Invalid scope(s): ${invalid.join(", ")}. Valid scopes: ${SCOPE_CATALOG.map(s => s.key).join(", ")}`,
         );
     }
 
     const scopes = Array.from(new Set(parsedScopes)) as Scope[];
 
-    const toInsert: typeof apiRolesTable.$inferInsert = {
-        name: name,
-        permissions: scopes
-    }
-
     const [role] = await db
         .insert(apiRolesTable)
-        .values({ name: name, permissions: scopes })
+        .values({ name: name, scopes: scopes })
         .onConflictDoUpdate({
             target: apiRolesTable.name,
-            set: { permissions: scopes },
+            set: { scopes: scopes },
         })
         .returning();
 
@@ -85,29 +80,13 @@ async function createKey(
         expiresAt.setDate(expiresAt.getDate() + days);
     }
 
-    const { keyPrefix, fullKey, keyHash } = generateApiKey();
-
-    const insertedApiKeyId = await db.transaction(async (tx) => {
-        const [inserted] = await tx
-            .insert(apiKeys)
-            .values({ name, keyPrefix, keyHash, expiresAt })
-            .returning({ id: apiKeys.id });
-
-        await tx.insert(apiKeyRoleTable).values(
-            foundRoles.map(role => ({
-                apiKeyId: inserted.id,
-                roleId: role.id,
-            })),
-        );
-        return inserted.id;
-    });
-
+    const generatedApiKey = generateApiKey();
     console.log("Created API key (key will not be shown again)");
     console.log(`  Name:    ${name}`);
-    console.log(`  Prefix:  ${keyPrefix}`);
+    console.log(`  Prefix:  ${generatedApiKey.keyPrefix}`);
     console.log(`  Roles:   ${roleNames.join(", ")}`);
     console.log(`  Expires: ${expiresAt ? expiresAt.toISOString() : "never"}`);
-    console.log(`  Key:     ${fullKey}`);
+    console.log(`  Key:     ${generatedApiKey.fullKey}`);
 }
 
 interface KeyEntry {
@@ -134,7 +113,7 @@ async function listKeys() {
 
     const grouped = new Map<string, KeyEntry>();
 
-    for (let row of rows) {
+    for (const row of rows) {
         let entry = grouped.get(row.id);
         if (!entry) {
             const status = row.revokedAt
@@ -183,18 +162,6 @@ async function listRoles(scope?: string) {
             // scopes: role.scopes.join(", "),
         })),
     );
-}
-
-async function updateRole(roleId: string | undefined, scope: Scope | undefined) {
-    if (!roleId) throw new Error("--roleId is required");
-    if (!scope) throw new Error("--scope is required");
-
-    await db
-        .update(apiRolesTable)
-        .set({
-            permissions: sql`${apiRolesTable.scopes} || '${scope}'`
-        })
-        .where(eq(apiRolesTable.id, roleId));
 }
 
 async function revokeKey(prefix: string | undefined) {

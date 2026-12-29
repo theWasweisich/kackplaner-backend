@@ -9,6 +9,6 @@
     "strict": true,
     "skipLibCheck": true,
     "noImplicitAny": false,
-    "lib": ["ESNext.Temporal"]
+    "lib": ["ESNext.Temporal", "ES2025"]
   }
 }

@@ -2,7 +2,7 @@
   "type": "diff",
   "version": "10",
   "dialect": "postgres",
-  "id": "5153e97d-b9bd-4119-8513-7e35c405ee92",
+  "id": "6b2a03b1-c49b-46e3-af13-dfe3487aeae1",
   "prevIds": [
     "b015ed37-a4a7-4f40-8dec-62a0470d98d3"
   ],
@@ -24,27 +24,6 @@
       ],
       "reads": [
         "n|sch|public"
-      ]
-    },
-    {
-      "statementType": "add_pk",
-      "statementTarget": [
-        "table",
-        "public",
-        "user_group"
-      ],
-      "writes": [
-        "s|pk|public.user_group",
-        "n|pk|public.user_group",
-        "e|pk|public.user_group",
-        "n|con|public.user_group.user_group_pkey",
-        "n|rel|public.user_group_pkey"
-      ],
-      "reads": [
-        "n|tbl|public.user_group",
-        "n|sch|public",
-        "n|col|public.user_group.groupId",
-        "n|col|public.user_group.userId"
       ]
     },
     {
@@ -242,7 +221,7 @@
         "type": "uuid",
         "typeSchema": null,
         "notNull": true,
-        "dimensions": 1,
+        "dimensions": 0,
         "default": null,
         "generated": null,
         "identity": null,
@@ -369,20 +348,6 @@
         "with": "",
         "method": "btree",
         "entityType": "indexes"
-      }
-    },
-    {
-      "op": "create",
-      "row": {
-        "schema": "public",
-        "table": "user_group",
-        "name": "user_group_pkey",
-        "columns": [
-          "groupId",
-          "userId"
-        ],
-        "nameExplicit": false,
-        "entityType": "pks"
       }
     },
     {

@@ -78,7 +78,7 @@ const resetPasswordSchema = z.object({
     password: passwordSchema,
 });
 
-const userRouter = express.Router();
+export const userRouter = express.Router();
 
 userRouter.get("/", requireApiKey(SCOPE.users.read), async (req: Request, res: Response) => {
     const query = parseInput(listUsersQuerySchema, req.query, res);

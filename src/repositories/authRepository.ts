@@ -1,12 +1,9 @@
 import {and, eq, type SQL, sql} from "drizzle-orm";
 import { db } from "../db/database.ts";
 import {
-    group as groupTable,
-    userGroup as userGroupTable,
     user as userTable,
 } from "../db/schema/index.ts";
 import { getDummyPasswordHash, hashPassword, verifyPassword } from "../lib/security/passwords.ts";
-import {type Scope} from "../lib/security/scopes.ts";
 import {type PublicUser, publicUserColumns, toPublicUser} from "./userRepository.ts";
 import {Result} from "../lib/results.ts";
 import {resolveUserPermissions} from "./groupRepository.ts";

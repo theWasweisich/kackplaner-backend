@@ -1,4 +1,4 @@
-import express, {type NextFunction, type RequestHandler} from "express";
+import express, {type NextFunction} from "express";
 
 export const BODY_SIZE = {
     tiny: "4kb",

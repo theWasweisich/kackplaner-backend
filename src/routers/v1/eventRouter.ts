@@ -20,7 +20,7 @@ const isStartBeforeEnd =
     (start: Date | undefined, end?: Date | null)=> !start || !end || end > start;
 
 const isFromDateBeforeOnOrToDate =
-    (from: Date | undefined, to?: Date | undefined) => !from || !to || to >= from;
+    (from: Date | undefined, to?: Date) => !from || !to || to >= from;
 
 const titleSchema = z
     .string()

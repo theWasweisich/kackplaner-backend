@@ -1,4 +1,4 @@
-import { db } from "../db/database.ts";
+import type { db } from "../db/database.ts";
 import { auditLog } from "../db/schema/index.ts";
 
 export type AuditAction =

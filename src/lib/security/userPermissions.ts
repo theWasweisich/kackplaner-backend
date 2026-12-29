@@ -32,5 +32,5 @@ const registry = createScopeRegistry(USER_PERMISSION_TREE);
 
 export const USER_PERMISSION = registry.keys;
 export const USER_PERMISSION_CATALOG = registry.catalog;
-export const isUserPermission = registry.isValid;
+export const isUserPermission = (value: unknown) => registry.isValid(value);
 export type UserPermission = (typeof USER_PERMISSION_CATALOG)[number]["key"];

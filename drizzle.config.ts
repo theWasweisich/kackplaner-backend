@@ -1,6 +1,5 @@
 import "dotenv/config";
 import { defineConfig } from "drizzle-kit";
-import {configDotenv} from "dotenv";
 
 export default defineConfig({
     out: './drizzle',

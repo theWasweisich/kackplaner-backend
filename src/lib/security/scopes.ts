@@ -51,4 +51,4 @@ const registry = createScopeRegistry(SCOPE_TREE);
 export const SCOPE = registry.keys;
 export const SCOPE_CATALOG = registry.catalog;
 export type Scope = (typeof SCOPE_CATALOG)[number]["key"];
-export const isScope = registry.isValid;
+export const isScope = (value: unknown) => registry.isValid(value);
