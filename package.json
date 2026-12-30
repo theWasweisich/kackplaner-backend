@@ -10,10 +10,14 @@
     "test": "vitest run",
     "test:unit": "vitest run tests/unit",
     "test:integration": "vitest run tests/integration",
+    "test:local:integration": "npm run db:test:up && npm run db:test:migrate && npm run test:local:integration",
     "test:watch": "vitest",
     "lint": "eslint .",
     "lint:fix": "eslint . --fix",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit",
+    "db:test:up": "docker compose -f compose.test.yml up -d --wait",
+    "db:test:down": "docker compose -f compose.test.yml down",
+    "db:test:migrate": "cross-env DATABASE_URL=postgresql://postgres:postgres@127.0.0.1:5432/app_test drizzle-kit migrate"
   },
   "dependencies": {
     "bcrypt": "^6.0.0",
@@ -34,6 +38,7 @@
     "@types/supertest": "^7.2.1",
     "@types/typescript": "^0.4.29",
     "cors": "^2.8.6",
+    "cross-env": "^10.1.0",
     "drizzle-kit": "^1.0.0-rc.6",
     "eslint": "^10.17.0",
     "jiti": "^2.7.0",

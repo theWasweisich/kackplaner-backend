@@ -1,0 +1,12 @@
+#!/usr/bin/env bash
+# pre-commit — Lint/inspect staged changes before a commit is created.
+# When: On `git commit`, before the message editor opens.
+# Args: None. Operates on the staged (index) contents.
+# Exit: Non-zero aborts the commit.
+
+set -e
+npm run lint
+npm run typecheck
+npm run test:unit
+
+exit 0
