@@ -1,24 +1,36 @@
 import {configDotenv} from "dotenv";
 import { z } from "zod";
-import {logger} from "./lib/logging/logging.ts";
 
-configDotenv({ path: "../.env" });
+configDotenv({ path: "../.env", quiet: true });
 
 const envSchema = z.object({
-    NODE_ENV: z.enum(["development", "test", "production"]).default("development"),
+    NODE_ENV: z.
+        enum(["development", "test", "production"])
+        .default("development"),
     PORT: z.coerce.number().int().min(1).max(65535).default(8080),
+    LOG_LEVEL: z
+        .enum(["error", "warn", "info", "http", "verbose", "debug", "silly"])
+        .optional(),
     DATABASE_URL: z.string().min(1, "DATABASE_URL is required"),
-    API_KEY_PEPPER: z.string().min(32, "API_KEY_PEPPER must be at least 32 characters"),
-    FRONTEND_URL: z.string().default("http://localhost:5173"),
+    API_KEY_PEPPER: z
+        .string()
+        .min(32, "API_KEY_PEPPER must be at least 32 characters"),
 });
 
 const parsed = envSchema.safeParse(process.env);
 
 if (!parsed.success) {
-    logger.crit("Invalid Environment variables", {
-        zodError: parsed.error,
-    });
+    console.error(
+        JSON.stringify({
+            level: "error",
+            message: "Invalid environment variables",
+            issues: parsed.error.issues,
+        })
+    );
     process.exit(1);
 }
 
 export const env = parsed.data;
+export const isDev = env.NODE_ENV === "development";
+export const isTest = env.NODE_ENV === "test";
+export const isProd = env.NODE_ENV === "production";

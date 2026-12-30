@@ -1,0 +1,36 @@
+services:
+  backend:
+    image: ghcr.io/thewasweisich/kackplaner-backend:${IMAGE_TAG:-latest}
+    build:
+      context: .
+      dockerfile: Dockerfile
+
+    restart: unless-stopped
+    init: true
+    stop_grace_period: 15s
+
+    ports:
+      - "127.0.0.1:${HOST_PORT:-8080}:8080"
+
+    environment:
+      NODE_ENV: production
+      PORT: "8080"
+      LOG_LEVEL: ${LOG_LEVEL:-info}
+      DATABASE_URL: ${DATABASE_URL:DATABASE_URL is required}
+      API_KEY_PEPPER: ${API_KEY_PEPPER:API_KEY_PEPPER is required}
+
+    read_only: true
+    tmpfs:
+      - /tmp
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+
+    mem_limit: 512m
+
+    logging:
+      driver: local
+      options:
+        max-size: "10m"
+        max-file: "3"

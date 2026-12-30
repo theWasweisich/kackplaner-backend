@@ -1,26 +1,29 @@
 import * as winston from "winston";
 import { redactSensitive } from "./logRedact.ts";
+import { isDev, isTest } from "../../env.ts";
 
-const logger = winston.createLogger({
-    level: 'info',
+const devFormat = winston.format.combine(
+    winston.format.colorize(),
+    winston.format.printf(({ level, message, timestamp, ...meta }) => {
+        const rest = Object.keys(meta).length > 0 ? `${JSON.stringify(meta)}` : "";
+        return `${String(timestamp)} ${level}: ${String(message)}${rest}`;
+    })
+)
+
+export const logger = winston.createLogger({
+    level: process.env.LOG_LEVEL ?? (isDev ? "debug" : "info"),
+    silent: isTest,
+    defaultMeta: { service: "kackplaner-backend" },
     format: winston.format.combine(
         winston.format.errors({ stack: true }),
         winston.format.splat(),
         winston.format.timestamp(),
         redactSensitive(),
-        winston.format.json(),
+        isDev ? devFormat : winston.format.json(),
     ),
     transports: [
-        new winston.transports.File({ filename: 'error.log', level: 'error' }),
-        new winston.transports.File({ filename: 'combined.log' }),
+        new winston.transports.Console({
+            stderrLevels: [],
+        }),
     ],
-    silent: process.env.NODE_ENV === "test",
 });
-
-if (process.env.NODE_ENV !== "production") {
-    logger.add(new winston.transports.Console({
-        format: winston.format.simple()
-    }));
-}
-
-export { logger };

@@ -11,5 +11,11 @@ export default defineConfig({
             API_KEY_PEPPER:
                 process.env.API_KEY_PEPPER ?? "test-pepper-must-be-at-least-32-chars-long",
         },
+        coverage: {
+            provider: "v8",
+            reportsDirectory: './coverage',
+            reporter: [ "text", "lcov" ],
+            reportOnFailure: true,
+        }
     },
 });

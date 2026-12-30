@@ -1,0 +1,16 @@
+node_modules
+dist
+coverage
+tests
+scripts
+drizzle
+.env
+.env.*
+.git
+.githooks
+.github
+compose*.yml
+Dockerfile*
+eslint.config.*
+vitest.config.*
+*.md

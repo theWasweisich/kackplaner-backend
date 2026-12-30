@@ -29,6 +29,7 @@ const SCOPE_TREE = {
     events: {
         view: "View a users events",
         new: "Create new events",
+        overwrite: "Overwrite events",
         edit: "Edit a users events",
         delete: "Delete events of a user",
     },
