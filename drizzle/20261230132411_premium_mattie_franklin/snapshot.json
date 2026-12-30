@@ -1,0 +1,48 @@
+{
+  "type": "diff",
+  "version": "10",
+  "dialect": "postgres",
+  "id": "faebf676-8eaa-4c87-bda6-5277c8526280",
+  "prevIds": [
+    "6b2a03b1-c49b-46e3-af13-dfe3487aeae1"
+  ],
+  "footprints": [
+    {
+      "statementType": "add_pk",
+      "statementTarget": [
+        "table",
+        "public",
+        "user_group"
+      ],
+      "writes": [
+        "s|pk|public.user_group",
+        "n|pk|public.user_group",
+        "e|pk|public.user_group",
+        "n|con|public.user_group.user_group_pkey",
+        "n|rel|public.user_group_pkey"
+      ],
+      "reads": [
+        "n|tbl|public.user_group",
+        "n|sch|public",
+        "n|col|public.user_group.userId",
+        "n|col|public.user_group.groupId"
+      ]
+    }
+  ],
+  "deltas": [
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "user_group",
+        "name": "user_group_pkey",
+        "columns": [
+          "userId",
+          "groupId"
+        ],
+        "nameExplicit": false,
+        "entityType": "pks"
+      }
+    }
+  ]
+}

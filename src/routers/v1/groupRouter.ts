@@ -17,6 +17,7 @@ import {SCOPE} from "../../lib/security/scopes.ts";
 import {parseInput} from "../../lib/http/validation.ts";
 import {Err} from "../../lib/results.ts";
 import {BODY_SIZE, jsonBody} from "../../middlewares/jsonBody.ts";
+import {getAuditContext, requireAuditContext} from "../../middlewares/requireAuditContext.ts";
 
 const GROUP_ERRORS = {
     "not-found": { status: 404, message: "Group not found" },
@@ -80,7 +81,7 @@ const listMembersQuerySchema = z.object({
 const createGroupSchema = z.object({
     name: groupNameSchema,
     displayName: displayNameSchema,
-    scopes: z.array(userPermissionSchema).max(100, "Too many permissions").optional(),
+    permissions: z.array(userPermissionSchema).max(100, "Too many permissions").optional(),
 });
 
 const updateGroupSchema = z
@@ -138,12 +139,13 @@ groupRouter.get("/:id/members", requireApiKey(SCOPE.groups.read), async (req: Re
 groupRouter.post(
     "/",
     requireApiKey(SCOPE.groups.write),
+    requireAuditContext,
     jsonBody(BODY_SIZE.small),
     async (req: Request, res: Response) => {
     const body = parseInput(createGroupSchema, req.body, res);
     if (body instanceof Err) return;
 
-    const result = await createGroup(body.value);
+    const result = await createGroup(body.value, getAuditContext(req));
     if (result instanceof Err) {
         return sendMappedError(res, req.logger, result.error, GROUP_ERRORS);
     }
@@ -158,6 +160,7 @@ groupRouter.post(
 groupRouter.patch(
     "/:id",
     requireApiKey(SCOPE.groups.edit),
+    requireAuditContext,
     jsonBody(BODY_SIZE.small),
     async (req: Request, res: Response) => {
         const params = parseInput(idParamSchema, req.params, res);
@@ -166,7 +169,7 @@ groupRouter.patch(
         const body = parseInput(updateGroupSchema, req.body, res);
         if (body instanceof Err) return;
 
-        const result = await updateGroup(params.value.id, body.value);
+        const result = await updateGroup(params.value.id, body.value, getAuditContext(req));
         if (result instanceof Err) {
             return sendMappedError(res, req.logger, result.error, GROUP_ERRORS, {
                 groupId: params.value.id,
@@ -188,11 +191,12 @@ groupRouter.patch(
 groupRouter.delete(
     "/:id",
     requireApiKey(SCOPE.groups.delete),
+    requireAuditContext,
     async (req: Request, res: Response) => {
         const params = parseInput(idParamSchema, req.params, res);
         if (params instanceof Err) return;
 
-        const result = await deleteGroup(params.value.id);
+        const result = await deleteGroup(params.value.id, getAuditContext(req));
         if (result instanceof Err) {
             return sendMappedError(res, req.logger, result.error, GROUP_ERRORS, {
                 groupId: params.value.id,
@@ -207,6 +211,7 @@ groupRouter.delete(
 groupRouter.put(
     "/:id/permissions",
     requireApiKey(SCOPE.groups.edit),
+    requireAuditContext,
     jsonBody(BODY_SIZE.tiny),
     async (req: Request, res: Response) => {
         const params = parseInput(idParamSchema, req.params, res);
@@ -218,6 +223,7 @@ groupRouter.put(
         const result = await modifyGroupPermissions.add(
             params.value.id,
             body.value.permission,
+            getAuditContext(req)
         );
         if (result instanceof Err) {
             return sendMappedError(res, req.logger, result.error, GROUP_ERRORS, {
@@ -237,6 +243,7 @@ groupRouter.put(
 groupRouter.delete(
     "/:id/permissions",
     requireApiKey(SCOPE.groups.edit),
+    requireAuditContext,
     jsonBody(BODY_SIZE.tiny),
     async (req: Request, res: Response) => {
         const params = parseInput(idParamSchema, req.params, res);
@@ -248,6 +255,7 @@ groupRouter.delete(
         const result = await modifyGroupPermissions.remove(
             params.value.id,
             body.value.permission,
+            getAuditContext(req)
         );
         if (result instanceof Err) {
             return sendMappedError(res, req.logger, result.error, GROUP_ERRORS, {
@@ -267,11 +275,12 @@ groupRouter.delete(
 groupRouter.put(
     "/:id/members/:userId",
     requireApiKey(SCOPE.groups.members.edit),
+    requireAuditContext,
     async (req: Request, res: Response) => {
         const params = parseInput(groupMemberParamsSchema, req.params, res);
         if (params instanceof Err) return;
 
-        const result = await addUserToGroup(params.value.id, params.value.userId);
+        const result = await addUserToGroup(params.value.id, params.value.userId, getAuditContext(req));
         if (result instanceof Err) {
             return sendMappedError(res, req.logger, result.error, GROUP_ERRORS, {
                 groupId: params.value.id,
@@ -290,6 +299,7 @@ groupRouter.put(
 groupRouter.delete(
     "/:id/members/:userId",
     requireApiKey(SCOPE.groups.members.edit),
+    requireAuditContext,
     async (req: Request, res: Response) => {
         const params = parseInput(groupMemberParamsSchema, req.params, res);
         if (params instanceof Err) return;
@@ -297,6 +307,7 @@ groupRouter.delete(
         const result = await removeUserFromGroup(
             params.value.id,
             params.value.userId,
+            getAuditContext(req)
         );
         if (result instanceof Err) {
             return sendMappedError(

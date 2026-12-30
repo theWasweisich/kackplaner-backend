@@ -100,6 +100,24 @@ userRouter.get("/:id", requireApiKey(SCOPE.users.read), async (req: Request, res
     return res.json({ user });
 });
 
+userRouter.get(
+    "/:id/permissions",
+    requireApiKey(SCOPE.users.read),
+    async (req: Request, res: Response) => {
+        const params = parseInput(idParamSchema, req.params, res);
+        if (params instanceof Err) return;
+
+        const result = await getUserPermissionsSummary(params.value.id);
+        if (result instanceof Err) {
+            return sendMappedError(res, req.logger, result.error, USER_ERRORS, {
+                userId: params.value.id,
+            });
+        }
+
+        return res.json(result.value);
+    }
+);
+
 userRouter.get("/:id/permissions", requireApiKey(SCOPE.users.read), async (req: Request, res: Response) => {
     const params = parseInput(idParamSchema, req.params, res);
     if (params instanceof Err) return;

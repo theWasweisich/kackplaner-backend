@@ -1,6 +1,6 @@
 import * as winston from "winston";
 import { redactSensitive } from "./logRedact.ts";
-import { isDev, isTest } from "../../env.ts";
+import {env, isDev, isTest} from "../../env.ts";
 
 const devFormat = winston.format.combine(
     winston.format.colorize(),
@@ -12,7 +12,7 @@ const devFormat = winston.format.combine(
 
 export const logger = winston.createLogger({
     level: process.env.LOG_LEVEL ?? (isDev ? "debug" : "info"),
-    silent: isTest,
+    silent: isTest && !env.SHOW_TEST_LOGS,
     defaultMeta: { service: "kackplaner-backend" },
     format: winston.format.combine(
         winston.format.errors({ stack: true }),

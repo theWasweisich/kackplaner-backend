@@ -3,7 +3,7 @@ import { event as eventTable } from "../db/schema/index.ts";
 import {PG_ERROR, withPgErrorMap, type PgErrorCode} from "../db/pgErrors.ts";
 import {and, asc, count, eq, gte, lte, type SQL} from "drizzle-orm";
 import * as timeLib from "../lib/time.ts";
-import {Result} from "../lib/results.ts";
+import {Err, Result} from "../lib/results.ts";
 import {compactDefined} from "../lib/objects.ts";
 
 export const publicEventColumns = {
@@ -44,7 +44,7 @@ export interface CreateEventInput {
     allDay: boolean;
     userId: string;
 }
-
+export type ReplaceEventInput = CreateEventInput;
 
 export interface UpdateEventInput {
     title?: string | null;
@@ -57,6 +57,7 @@ export interface UpdateEventInput {
 
 export type CreateEventError = EventErrorUserNotFound | EventErrorInvalidTimeRange;
 export type UpdateEventError = EventErrorNotFound | EventErrorInvalidTimeRange;
+export type ReplaceEventError = EventError;
 export type DeleteEventError = EventErrorNotFound;
 
 function resolveEnd(allDay: boolean, start: Date, end?: Date | null): Date | null {
@@ -81,7 +82,7 @@ export async function listEvents(input: ListEventsInput) {
     if (input.fromDate) conditions.push(gte(eventTable.start, input.fromDate));
     if (input.toDate) conditions.push(lte(eventTable.start, input.toDate));
 
-    const whereClause = conditions.length > 0 ? and(...conditions) : undefined;
+    const whereClause = and(...conditions);
 
     const [rows, [countRow]] = await Promise.all([
         db
@@ -118,7 +119,7 @@ export async function createEvent(input: CreateEventInput): Promise<Result<Publi
 
     const eventValues: typeof eventTable.$inferInsert = {
         userId: input.userId,
-        title: input.title,
+        title: input.title ?? null,
         start: input.start,
         end: end,
         microlax: input.microlax,
@@ -165,6 +166,38 @@ export async function updateEvent(eventId: string, input: UpdateEventInput): Pro
 
     if (!result.ok) return result;
 
+    const [updated] = result.value;
+    if (!updated) return Result.err("not-found");
+
+    return Result.ok(updated);
+}
+
+export async function replaceEvent(
+    eventId: string,
+    input: ReplaceEventInput
+): Promise<Result<PublicEvent, ReplaceEventError>> {
+    const end = resolveEnd(input.allDay, input.start, input.end);
+
+    const result = await withPgErrorMap(
+        () => db
+            .update(eventTable)
+            .set({
+                userId: input.userId,
+                title: input.title ?? null,
+                start: input.start,
+                end,
+                microlax: input.microlax,
+                allDay: input.allDay,
+            })
+            .where(eventByIdWhereClause(eventId))
+            .returning(publicEventColumns),
+        {
+            [PG_ERROR.FOREIGN_KEY_VIOLATION]: "user-not-found",
+            [PG_ERROR.CHECK_VIOLATION]: "invalid-time-range",
+        } satisfies Partial<Record<PgErrorCode, ReplaceEventError>>,
+    );
+
+    if (result instanceof Err) return result;
     const [updated] = result.value;
     if (!updated) return Result.err("not-found");
 

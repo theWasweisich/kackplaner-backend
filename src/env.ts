@@ -15,6 +15,10 @@ const envSchema = z.object({
     API_KEY_PEPPER: z
         .string()
         .min(32, "API_KEY_PEPPER must be at least 32 characters"),
+    SHOW_TEST_LOGS: z
+        .coerce
+        .boolean()
+        .optional()
 });
 
 const parsed = envSchema.safeParse(process.env);

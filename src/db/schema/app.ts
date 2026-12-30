@@ -3,7 +3,7 @@ import {
     check,
     index,
     integer,
-    pgTable,
+    pgTable, primaryKey,
     text,
     timestamp,
     uniqueIndex,
@@ -48,6 +48,7 @@ export const userGroup = pgTable("user_group", {
         .notNull()
         .references(() => group.id, { onDelete: "cascade" }),
 }, (table) => [
+    primaryKey({ columns: [table.userId, table.groupId] }),
     index("user_group_group_id_idx").on(table.groupId),
 ]);
 

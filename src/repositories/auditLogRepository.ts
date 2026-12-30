@@ -36,7 +36,7 @@ export interface AuditEntryInput {
     metadata?: Record<string, unknown>;
 }
 
-type DbOrTx = typeof db | Parameters<Parameters<typeof db.transaction>[0]>[0];
+export type DbOrTx = typeof db | Parameters<Parameters<typeof db.transaction>[0]>[0];
 
 export async function recordAuditLogs(
     client: DbOrTx,

@@ -5,7 +5,7 @@ import {
     createEvent, deleteEvent,
     type EventError,
     getEventById,
-    listEvents,
+    listEvents, replaceEvent,
     updateEvent
 } from "../../repositories/eventRepository.ts";
 import {type ErrorSpec, sendMappedError} from "../../lib/http/httpErrors.ts";
@@ -54,6 +54,7 @@ const createEventSchema = z
         (data) => isStartBeforeEnd(data.start, data.end),
         { error: "End must be after start", path: ["end"] },
     );
+const replaceEventSchema = createEventSchema;
 
 const updateEventSchema = z
     .object({
@@ -116,6 +117,26 @@ eventRouter.post("/", requireApiKey(SCOPE.events.new), jsonBody(BODY_SIZE.small)
         userId: result.value.userId,
     });
     return res.status(201).json({ event: result.value });
+})
+
+eventRouter.put("/:id", requireApiKey(SCOPE.events.overwrite), jsonBody(BODY_SIZE.small), async (req: Request, res: Response) => {
+    const params = parseInput(idParamSchema, req.params, res);
+    if (params instanceof Err) return;
+
+    const body = parseInput(replaceEventSchema, req.body, res);
+    if (body instanceof Err) return;
+
+    const result = await replaceEvent(params.value.id, body.value);
+    if (result instanceof Err)
+        return sendMappedError(res, req.logger, result.error, EVENT_ERROR_MAP, {
+            eventId: params.value.id,
+        });
+
+    req.logger.info("Event overwritten", {
+        eventId: result.value.id,
+        userId: result.value.userId,
+    });
+    return res.json({ event: result.value });
 })
 
 eventRouter.patch("/:id", requireApiKey(SCOPE.events.edit), jsonBody(BODY_SIZE.small), async (req: Request, res: Response) => {

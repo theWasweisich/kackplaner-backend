@@ -1,15 +1,12 @@
-import {
-    group as groupTable,
-    user as userTable,
-    userGroup as userGroupTable,
-} from "../db/schema/index.ts";
+import {group as groupTable, user as userTable, userGroup as userGroupTable,} from "../db/schema/index.ts";
 import {PG_ERROR, type PgErrorCode, withPgErrorMap} from "../db/pgErrors.ts";
 import {isUserPermission, type UserPermission} from "../lib/security/userPermissions.ts";
 import {type PublicUser, publicUserColumns} from "./userRepository.ts";
 import {db} from "../db/database.ts";
 import {and, asc, count, eq, ilike, or, sql, type SQL} from "drizzle-orm";
-import { Result } from "../lib/results.ts";
+import {Err, Result} from "../lib/results.ts";
 import {compactDefined} from "../lib/objects.ts";
+import {type AuditContext, type DbOrTx, recordAuditLog} from "./auditLogRepository.ts";
 
 export const publicGroupColumns = {
     id: groupTable.id,
@@ -61,7 +58,7 @@ export interface ListGroupsResult {
 export interface CreateGroupInput {
     name: string;
     displayName?: string | null;
-    scopes?: UserPermission[];
+    permissions?: UserPermission[];
 }
 
 export interface UpdateGroupInput {
@@ -109,8 +106,8 @@ function normalizeGroupName(name: string): string {
     return name.trim().toLowerCase();
 }
 
-async function groupExists(groupId: string): Promise<boolean> {
-    const [row] = await db
+async function groupExists(groupId: string, client: DbOrTx): Promise<boolean> {
+    const [row] = await client
         .select({ id: groupTable.id })
         .from(groupTable)
         .where(eq(groupTable.id, groupId))
@@ -174,60 +171,105 @@ export async function getGroupById(
 
 export async function createGroup(
     input: CreateGroupInput,
+    audit: AuditContext
 ): Promise<Result<PublicGroup, "name-taken">> {
     const values: typeof groupTable.$inferInsert = {
         name: normalizeGroupName(input.name),
         displayName: input.displayName ?? null,
-        permissions: Array.from(new Set(input.scopes ?? [])),
+        permissions: Array.from(new Set(input.permissions ?? [])),
     };
 
-    const result = await withPgErrorMap(
-        () => db.insert(groupTable).values(values).returning(publicGroupColumns),
+    const created = await withPgErrorMap(
+        () => db.transaction(async (tx) => {
+            const [row] = await tx.insert(groupTable).values(values).returning(publicGroupColumns);
+            if (!row)
+                throw new Error("Inserting into group returned no row");
+
+            await recordAuditLog(tx, audit, {
+                action: "group.created",
+                targetType: "group",
+                targetId: row.id,
+                metadata: {
+                    name: row.name,
+                    permissions: row.permissions,
+                },
+            });
+
+            return row;
+        }),
         NAME_UNIQUE_ERROR_MAP,
     );
 
-    if (!result.ok) return result;
-    const [created] = result.value;
-    if (!created) {
-        throw new Error("Inserting into group returned no row");
-    }
+    if (created instanceof Err) return created;
 
-    return Result.ok(toPublicGroup(created));
+    return Result.ok(toPublicGroup(created.value));
 }
 
 export async function updateGroup(
     groupId: string,
     input: UpdateGroupInput,
+    audit: AuditContext
 ): Promise<Result<PublicGroup, "not-found" | "name-taken">> {
     const values = compactDefined({
         name: input.name !== undefined ? normalizeGroupName(input.name) : undefined,
         displayName: input.displayName,
     }) satisfies Partial<typeof groupTable.$inferInsert>;
 
+    const changedFields = Object.entries(input)
+        .filter(([, value]) => value !== undefined)
+        .map(([key]) => key);
+
     const result = await withPgErrorMap(
         () =>
-            db
-                .update(groupTable)
-                .set(values)
-                .where(eq(groupTable.id, groupId))
-                .returning(publicGroupColumns),
+            db.transaction(async (tx) => {
+                const [updated] = await tx
+                    .update(groupTable)
+                    .set(values)
+                    .where(eq(groupTable.id, groupId))
+                    .returning(publicGroupColumns);
+
+                if (!updated) return null;
+
+                await recordAuditLog(tx, audit, {
+                    action: "group.updated",
+                    targetType: "group",
+                    targetId: updated.id,
+                    metadata: {
+                        name: updated.name,
+                        fields: changedFields
+                    },
+                });
+                return updated;
+            }),
         NAME_UNIQUE_ERROR_MAP,
     );
 
     if (!result.ok) return result;
-    const [updated] = result.value;
-    if (!updated) return Result.err("not-found");
-
-    return Result.ok(toPublicGroup(updated));
+    if (!result.value) return Result.err("not-found");
+    return Result.ok(toPublicGroup(result.value));
 }
 
 export async function deleteGroup(
     groupId: string,
+    audit: AuditContext
 ): Promise<Result<void, "not-found">> {
-    const [deleted] = await db
-        .delete(groupTable)
-        .where(eq(groupTable.id, groupId))
-        .returning({ id: groupTable.id });
+    const deleted = await db.transaction(async (tx) => {
+        const [row] = await tx
+            .delete(groupTable)
+            .where(eq(groupTable.id, groupId))
+            .returning({ id: groupTable.id, name: groupTable.name });
+
+        if (!row) return null;
+
+        await recordAuditLog(tx, audit, {
+            action: "group.deleted",
+            targetType: "group",
+            targetId: row.id,
+            metadata: { name: row.name },
+        });
+
+        return row;
+    })
 
     if (!deleted) return Result.err("not-found");
     return Result.empty();
@@ -236,53 +278,71 @@ export async function deleteGroup(
 async function addPermission(
     groupId: string,
     permission: UserPermission,
+    audit: AuditContext
 ): Promise<Result<void, ModifyGroupPermissionError>> {
-    const [updated] = await db
-        .update(groupTable)
-        .set({
-            permissions: sql`array_append(${groupTable.permissions}, ${permission}::text)`,
-        })
-        .where(
-            and(
-                eq(groupTable.id, groupId),
-                sql`NOT (${permission}::text = ANY(${groupTable.permissions}))`,
-            ),
-        )
-        .returning({ id: groupTable.id });
+    return await db.transaction(async (tx) => {
+        const [updated] = await tx
+            .update(groupTable)
+            .set({
+                permissions: sql`array_append(${groupTable.permissions}, ${permission}::text)`,
+            })
+            .where(
+                and(
+                    eq(groupTable.id, groupId),
+                    sql`NOT (${permission}::text = ANY(${groupTable.permissions}))`,
+                ),
+            )
+            .returning({id: groupTable.id});
 
-    if (!updated) {
-        return Result.err(
-            (await groupExists(groupId)) ? "permission-already-present" : "not-found",
-        );
-    }
+        if (!updated) {
+            return (await groupExists(groupId, tx))
+                ? Result.err("permission-already-present")
+                : Result.err("not-found");
+        }
 
-    return Result.empty();
+        await recordAuditLog(tx, audit, {
+            action: "group.permission.added",
+            targetType: "group",
+            targetId: updated.id,
+            metadata: {permission},
+        });
+
+        return Result.empty();
+    });
 }
 
 async function removePermission(
     groupId: string,
     permission: UserPermission,
+    audit: AuditContext
 ): Promise<Result<void, ModifyGroupPermissionError>> {
-    const [updated] = await db
-        .update(groupTable)
-        .set({
-            permissions: sql`array_remove(${groupTable.permissions}, ${permission}::text)`,
-        })
-        .where(
-            and(
-                eq(groupTable.id, groupId),
-                sql`${permission}::text = ANY(${groupTable.permissions})`,
-            ),
-        )
-        .returning({ id: groupTable.id });
+    return await db.transaction(async (tx) => {
+        const [updated] = await tx
+            .update(groupTable)
+            .set({
+                permissions: sql`array_remove(${groupTable.permissions}, ${permission}::text)`,
+            })
+            .where(
+                and(
+                    eq(groupTable.id, groupId),
+                    sql`${permission}::text = ANY(${groupTable.permissions})`,
+                ),
+            )
+            .returning({ id: groupTable.id });
 
-    if (!updated) {
-        return Result.err(
-            (await groupExists(groupId)) ? "permission-not-present" : "not-found",
-        );
-    }
+        if (!updated) return (await groupExists(groupId, tx))
+            ? Result.err("permission-not-present")
+            : Result.err("not-found");
 
-    return Result.empty();
+        await recordAuditLog(tx, audit, {
+            action: "group.permission.removed",
+            targetType: "group",
+            targetId: updated.id,
+            metadata: { permission },
+        });
+
+        return Result.empty();
+    });
 }
 
 export const modifyGroupPermissions = {
@@ -293,19 +353,30 @@ export const modifyGroupPermissions = {
 export async function addUserToGroup(
     groupId: string,
     userId: string,
+    audit: AuditContext
 ): Promise<Result<void, "not-found" | "user-not-found">> {
     const result = await withPgErrorMap(
         () =>
-            db
-                .insert(userGroupTable)
-                .values({ groupId, userId })
-                .onConflictDoNothing(),
+            db.transaction(async (tx) => {
+                const [inserted] = await tx
+                        .insert(userGroupTable)
+                        .values({ groupId, userId })
+                        .onConflictDoNothing()
+                        .returning({ userId: userGroupTable.userId });
+
+                if (inserted)
+                    await recordAuditLog(tx, audit, {
+                        action: "group.member.added",
+                        targetType: "group",
+                        targetId: groupId,
+                        metadata: { userId },
+                    });
+            }),
         MEMBERSHIP_FK_ERROR_MAP,
     );
-
     if (!result.ok) {
         return Result.err(
-            (await groupExists(groupId)) ? "user-not-found" : "not-found",
+            (await groupExists(groupId, db)) ? "user-not-found" : "not-found",
         );
     }
 
@@ -315,16 +386,30 @@ export async function addUserToGroup(
 export async function removeUserFromGroup(
     groupId: string,
     userId: string,
+    audit: AuditContext
 ): Promise<Result<void, "not-found">> {
-    const [deleted] = await db
-        .delete(userGroupTable)
-        .where(
-            and(
-                eq(userGroupTable.groupId, groupId),
-                eq(userGroupTable.userId, userId),
-            ),
-        )
-        .returning({ userId: userGroupTable.userId });
+    const deleted = await db.transaction(async (tx) => {
+        const [row] = await tx
+            .delete(userGroupTable)
+            .where(
+                and(
+                    eq(userGroupTable.groupId, groupId),
+                    eq(userGroupTable.userId, userId),
+                ),
+            )
+            .returning({ userId: userGroupTable.userId });
+
+        if (!row) return null;
+
+        await recordAuditLog(tx, audit, {
+            action: "group.member.removed",
+            targetType: "group",
+            targetId: groupId,
+            metadata: { userId },
+        });
+
+        return row;
+    })
 
     if (!deleted) return Result.err("not-found");
     return Result.empty();
@@ -334,7 +419,7 @@ export async function listGroupMembers(
     groupId: string,
     input: ListGroupMembersInput,
 ): Promise<Result<ListGroupMembersResult, "not-found">> {
-    if (!(await groupExists(groupId))) {
+    if (!(await groupExists(groupId, db))) {
         return Result.err("not-found");
     }
 
