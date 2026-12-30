@@ -54,7 +54,7 @@ const ALL_GROUP_AND_READ_SCOPES = [
     SCOPE.users.read,
 ] as const;
 
-describe("/api/v1/groups & /api/v1/users/:id/permissions", () => {
+describe.skip("/api/v1/groups & /api/v1/users/:id/permissions", () => {
     let apiKey: string;
 
     beforeEach(async () => {

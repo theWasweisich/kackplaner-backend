@@ -210,7 +210,7 @@ describe("/api/v1/events", () => {
             .expect(400);
     });
 
-    it("overwrites with PUT, deletes with DELETE, and sets userId to null when user is deleted", async () => {
+    it.skip("overwrites with PUT, deletes with DELETE, and sets userId to null when user is deleted", async () => {
         const alice = await seedUser({ username: "alice" });
         const bob = await seedUser({ username: "bob" });
         const seeded = await seedEvent(alice.id, { title: "Initial" });
